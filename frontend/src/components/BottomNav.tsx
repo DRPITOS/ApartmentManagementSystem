@@ -13,8 +13,8 @@ export const BottomNav: React.FC = () => {
   ];
 
   return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-lg px-2 py-1 safe-area-pb">
-      <div className="flex items-center justify-around h-16">
+    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-2 pt-1.5 pb-1 safe-area-pb">
+      <div className="flex items-center justify-around h-16 max-w-lg mx-auto">
         {links.map((link) => {
           const Icon = link.icon;
           const isActive = location.pathname === link.to;
@@ -22,20 +22,20 @@ export const BottomNav: React.FC = () => {
             <Link
               key={link.to}
               to={link.to}
-              className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-xl transition-colors ${
+              className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-2xl transition-colors ${
                 isActive
-                  ? 'text-indigo-600 font-bold'
-                  : 'text-slate-600 font-medium hover:text-slate-900'
+                  ? 'text-indigo-700 font-bold'
+                  : 'text-slate-500 font-medium hover:text-slate-800'
               }`}
             >
               <div
-                className={`p-1 rounded-xl transition-all ${
-                  isActive ? 'bg-indigo-50 scale-110' : ''
+                className={`px-3.5 py-1.5 rounded-2xl transition-all ${
+                  isActive ? 'bg-indigo-100/90 text-indigo-700' : 'bg-transparent'
                 }`}
               >
                 <Icon className="w-5 h-5" />
               </div>
-              <span className="text-sm mt-0.5 tracking-tight">{link.label}</span>
+              <span className="text-[13px] mt-0.5 tracking-tight leading-none">{link.label}</span>
             </Link>
           );
         })}

@@ -17,6 +17,9 @@ import {
   AlertCircle,
   Banknote,
   AlertTriangle,
+  Zap,
+  Droplets,
+  FileText,
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
@@ -178,6 +181,7 @@ export const BillModal: React.FC<BillModalProps> = ({
   const [scale, setScale] = useState<number>(1);
   const [billHeight, setBillHeight] = useState<number>(0);
   const [isMobileFit, setIsMobileFit] = useState<boolean>(true);
+  const [mobileViewMode, setMobileViewMode] = useState<'summary' | 'slip'>('summary');
 
   // Meter reading date state (default today, adjustable by user)
   const [readingDate, setReadingDate] = useState<string>(() => {
@@ -195,6 +199,7 @@ export const BillModal: React.FC<BillModalProps> = ({
   // Sync initial reading
   useEffect(() => {
     setReading(initialReading);
+    setMobileViewMode('summary');
     if (initialReading) {
       if (initialReading.readingDate) {
         try {
@@ -338,7 +343,7 @@ export const BillModal: React.FC<BillModalProps> = ({
       observer.disconnect();
       window.removeEventListener('resize', calculateScale);
     };
-  }, [isOpen, reading, isMobileFit]);
+  }, [isOpen, reading, isMobileFit, mobileViewMode]);
 
 
   if (!reading) return null;
@@ -579,11 +584,18 @@ export const BillModal: React.FC<BillModalProps> = ({
   const remainingBalance = Math.max(0, effectiveTotal - (Number(reading.paidAmount) || 0));
   const previousLeftover = reading.previousLeftover || (room as any)?.previousLeftover;
 
+  const hasMobilePaymentDirty =
+    paymentStatus !== (reading.status === 'PAID' || reading.status === 'PARTIALLY_PAID' ? reading.status : 'UNPAID') ||
+    (paymentRemarkInput.trim() || '') !== (reading.paymentRemark || '') ||
+    (paymentStatus === 'PARTIALLY_PAID' &&
+      (parseFloat(paidAmountInput) || 0) !== (Number(reading.paidAmount) || 0));
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title={`ใบเรียกเก็บเงิน - ห้อง ${roomNum}`}
+      subtitle={`รอบบิล ${formatThaiMonthYear(reading.billingMonth)}`}
       maxWidth="max-w-5xl"
     >
             {/* Previous Month Leftover Warning Tab (Explicitly EXCLUDED from receipt / no-print) */}
@@ -666,9 +678,241 @@ export const BillModal: React.FC<BillModalProps> = ({
         </div>
       )}
 
-      {/* Mobile Viewport Toggle (Visible only on mobile when bill would overflow) */}
+      {/* ==================== MOBILE BILL SHEET CONTENT (< md) ==================== */}
+      <div className="md:hidden no-print print:hidden space-y-3.5 mb-3">
+        {/* Payment Status Segmented Control */}
+        <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-3 gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setPaymentStatus('UNPAID');
+              setPaidAmountInput('0');
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              paymentStatus === 'UNPAID'
+                ? 'bg-amber-500 text-white shadow-xs'
+                : 'text-slate-600 active:bg-slate-200/70'
+            }`}
+          >
+            รอชำระ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPaymentStatus('PARTIALLY_PAID');
+              if (!paidAmountInput || Number(paidAmountInput) === effectiveTotal) {
+                setPaidAmountInput(String(Math.round(effectiveTotal / 2)));
+              }
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              paymentStatus === 'PARTIALLY_PAID'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-600 active:bg-slate-200/70'
+            }`}
+          >
+            จ่ายบางส่วน
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPaymentStatus('PAID');
+              setPaidAmountInput(String(effectiveTotal));
+            }}
+            className={`py-2 px-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              paymentStatus === 'PAID'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 active:bg-slate-200/70'
+            }`}
+          >
+            ชำระแล้ว
+          </button>
+        </div>
+
+        {/* Partial Paid Input when PARTIALLY_PAID selected on Mobile */}
+        {paymentStatus === 'PARTIALLY_PAID' && (
+          <div className="p-3 bg-sky-50/80 border border-sky-200 rounded-2xl space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-sky-950">
+              <span>จำนวนเงินที่จ่ายแล้ว (บาท)</span>
+              <span className="text-red-600">
+                ค้าง ฿
+                {Math.max(0, effectiveTotal - (parseFloat(paidAmountInput) || 0)).toLocaleString('th-TH', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </span>
+            </div>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              max={effectiveTotal}
+              value={paidAmountInput}
+              onChange={(e) => setPaidAmountInput(e.target.value)}
+              placeholder="เช่น 2000"
+              className="w-full bg-white border border-sky-300 rounded-xl px-3 py-2 text-base font-bold text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400"
+            />
+          </div>
+        )}
+
+        {/* Instant Save Prompt when Mobile Payment Status / Amount / Remark is Modified */}
+        {hasMobilePaymentDirty && (
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+            <span className="text-xs font-bold text-emerald-900 pl-1">
+              มีการแก้ไขสถานะการชำระเงิน
+            </span>
+            <button
+              type="button"
+              onClick={handleSavePaymentDetails}
+              disabled={isSavingPayment}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-emerald-600 active:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
+            >
+              {isSavingPayment ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>บันทึกสถานะ</span>
+            </button>
+          </div>
+        )}
+
+        {/* Mobile View Mode Toggle (Summary Card vs Exact Paper Slip Preview) */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-xs font-bold text-slate-500">รูปแบบการแสดงผล:</span>
+          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setMobileViewMode('summary')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mobileViewMode === 'summary'
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600'
+              }`}
+            >
+              สรุปบิลมือถือ
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileViewMode('slip')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mobileViewMode === 'slip'
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600'
+              }`}
+            >
+              สลิปต้นฉบับ
+            </button>
+          </div>
+        </div>
+
+        {/* Clean Mobile Receipt Summary Card (Does NOT alter #printable-bill) */}
+        {mobileViewMode === 'summary' && (
+          <div className="bg-white rounded-2xl border border-indigo-200/90 shadow-xs p-4 space-y-3">
+            <div className="space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600 font-medium">ค่าเช่าห้องพัก</span>
+                <span className="font-bold text-slate-900">
+                  ฿{Number(reading.baseRentPrice || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600 font-medium inline-flex items-center gap-1">
+                  <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>
+                    ค่าไฟ ({reading.electricityUnits} หน่วย × ฿{reading.electricityRate})
+                  </span>
+                </span>
+                <span className="font-bold text-slate-900 shrink-0">
+                  ฿{reading.electricityCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600 font-medium inline-flex items-center gap-1">
+                  <Droplets className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <span>
+                    ค่าน้ำ ({reading.waterUnits} หน่วย × ฿{reading.waterRate})
+                  </span>
+                </span>
+                <span className="font-bold text-slate-900 shrink-0">
+                  ฿{reading.waterCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              {(effectiveTrashFee > 0 || effectiveCommonFee > 0) && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-600 font-medium">
+                    {effectiveTrashFee > 0 && effectiveCommonFee > 0
+                      ? 'ค่าขยะ / ส่วนกลาง'
+                      : effectiveTrashFee > 0
+                      ? 'ค่าขยะ'
+                      : 'ค่าส่วนกลาง'}
+                  </span>
+                  <span className="font-bold text-slate-900 shrink-0">
+                    ฿{(effectiveTrashFee + effectiveCommonFee).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+
+              {effectiveOtherFees !== 0 && (
+                <div
+                  className={`flex items-center justify-between gap-2 font-semibold ${
+                    effectiveOtherFees < 0 ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  <span className="truncate">
+                    {effectiveOtherFeesNote || (effectiveOtherFees < 0 ? 'ส่วนลด' : 'ค่าใช้จ่ายอื่นๆ')}
+                  </span>
+                  <span className="font-bold shrink-0">
+                    {effectiveOtherFees < 0 ? '-' : ''}฿
+                    {Math.abs(effectiveOtherFees).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Total Row */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span className="text-sm font-extrabold text-slate-900">ยอดสุทธิที่ต้องชำระ</span>
+              <span className="text-xl font-black text-indigo-700">
+                ฿{effectiveTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            {/* Compact PromptPay QR Block */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt="PromptPay QR"
+                  className="w-16 h-16 rounded-lg bg-white p-1 border border-slate-200 object-contain shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-lg bg-white border border-dashed border-slate-300 flex items-center justify-center text-slate-400 shrink-0">
+                  <QrCode className="w-7 h-7" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-indigo-700">พร้อมเพย์ (PromptPay)</div>
+                <div className="text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                  {promptPayNumber ? formatPromptPayDisplay(promptPayNumber) : 'ยังไม่ได้ตั้งค่าพร้อมเพย์'}
+                </div>
+                <div className="text-xs text-slate-500 truncate">
+                  {promptPayName || apt?.promptPayName || apartmentName || apt?.name || 'เจ้าของห้องพัก'}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Wrapper preserves #printable-bill untouched for Desktop, Print, PNG/PDF export, and Mobile Slip Preview */}
+      <div className={mobileViewMode === 'summary' ? 'hidden md:block print:!block' : 'block print:!block'}>
+      {/* Mobile Viewport Toggle (Visible only on mobile when viewing paper slip) */}
       {scale < 1 || !isMobileFit ? (
-        <div className="no-print flex items-center justify-between mb-2.5 px-1 text-xs sm:hidden">
+        <div className="no-print flex items-center justify-between mb-2.5 px-1 text-xs md:hidden">
           <span className="text-slate-500 font-medium">
             มุมมองบนมือถือ:
           </span>
@@ -1011,11 +1255,100 @@ export const BillModal: React.FC<BillModalProps> = ({
         </div>
         </div>
       </div>
+      </div>
+
+      {/* Mobile Quick Bank Chips, Payment Save & Extra Tools (< md) */}
+      <div className="md:hidden no-print print:hidden mt-3 space-y-3">
+        {/* Quick Bank Shortcuts & Remark Input */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {BANK_SHORTCUTS.map((bank) => (
+              <button
+                key={bank}
+                type="button"
+                onClick={() => handleAddBankRemark(bank)}
+                className="px-3 py-1.5 rounded-full bg-white border border-slate-200 active:bg-indigo-50 text-slate-700 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {bank.replace('โอนเข้า ', '')}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={paymentRemarkInput}
+              onChange={(e) => setPaymentRemarkInput(e.target.value)}
+              placeholder="หมายเหตุการชำระ / ช่องทางโอน..."
+              className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+            {hasMobilePaymentDirty && (
+              <button
+                type="button"
+                onClick={handleSavePaymentDetails}
+                disabled={isSavingPayment}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-emerald-600 active:bg-emerald-700 text-white font-bold text-xs shrink-0 shadow-xs cursor-pointer"
+              >
+                {isSavingPayment ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                <span>บันทึก</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Compact Settings Chips (Date / Slip Note / PromptPay) */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <label className="relative inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 shrink-0 cursor-pointer">
+            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+            <span>จด: {thaiReadingDate}</span>
+            <input
+              type="date"
+              value={readingDate}
+              onChange={(e) => handleUpdateReadingDate(e.target.value)}
+              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setIsEditingNote(!isEditingNote);
+              if (!isEditingNote) setIsSettingPromptPay(false);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold shrink-0 cursor-pointer ${
+              isEditingNote
+                ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 text-indigo-600" />
+            <span>หมายเหตุสลิป</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSettingPromptPay(!isSettingPromptPay);
+              if (!isSettingPromptPay) setIsEditingNote(false);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold shrink-0 cursor-pointer ${
+              isSettingPromptPay
+                ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}
+          >
+            <QrCode className="w-3.5 h-3.5 text-indigo-600" />
+            <span>พร้อมเพย์</span>
+          </button>
+        </div>
+      </div>
 
       {/* Interactive Controls & Settings Bar (Excluded from Print/Save) */}
       <div className="no-print mt-4 space-y-3">
-        {/* Status & Quick Settings Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+        {/* Status & Quick Settings Header (Desktop >= md — Preserved Unchanged) */}
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
           {/* Status Display and Quick Drawer Toggle */}
           <div className="flex items-center gap-2">
             <button
@@ -1131,9 +1464,9 @@ export const BillModal: React.FC<BillModalProps> = ({
           </div>
         </div>
 
-        {/* Payment Status & Remark Drawer */}
+        {/* Payment Status & Remark Drawer (Desktop) */}
         {isEditingPayment && (
-          <div className="p-4 bg-white border border-indigo-200 rounded-xl space-y-3.5 shadow-xs">
+          <div className="hidden md:block p-4 bg-white border border-indigo-200 rounded-xl space-y-3.5 shadow-xs">
             <div className="flex items-center justify-between pb-2 border-b border-indigo-100">
               <span className="text-sm font-bold text-indigo-950 flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-indigo-600" />
@@ -1400,8 +1733,51 @@ export const BillModal: React.FC<BillModalProps> = ({
         )}
       </div>
 
-      {/* Action Buttons (Excluded from printable bill) */}
-      <div className="no-print print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-slate-200">
+      {/* Mobile Action Buttons (< md) */}
+      <div className="md:hidden no-print print:hidden pt-3 mt-3 border-t border-slate-200 space-y-2.5">
+        <button
+          type="button"
+          onClick={handleSaveImage}
+          disabled={isExporting !== null}
+          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-indigo-600 active:bg-indigo-700 text-white font-bold text-sm shadow-sm disabled:opacity-50 cursor-pointer"
+        >
+          {isExporting === 'image' ? (
+            <Loader2 className="w-4.5 h-4.5 animate-spin" />
+          ) : (
+            <ImageIcon className="w-4.5 h-4.5" />
+          )}
+          <span>บันทึกรูปสลิป (ส่ง LINE)</span>
+        </button>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleSavePdf}
+            disabled={isExporting !== null}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-800 font-bold text-sm disabled:opacity-50 cursor-pointer"
+          >
+            {isExporting === 'pdf' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <FileDown className="w-4 h-4 text-indigo-600" />
+            )}
+            <span>ไฟล์ PDF</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={isExporting !== null}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-800 font-bold text-sm disabled:opacity-50 cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-slate-700" />
+            <span>พิมพ์บิล</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop Action Buttons (Excluded from printable bill — Preserved Unchanged) */}
+      <div className="hidden md:flex no-print print:hidden flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-slate-200">
         <button
           onClick={handlePrint}
           disabled={isExporting !== null}

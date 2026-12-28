@@ -12,12 +12,12 @@ export const Layout: React.FC = () => {
   const { apartments, isLoading, isInitialized } = useApartment();
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+    <div className="min-h-screen flex flex-col bg-[#F4F6FA] md:bg-slate-50 text-slate-800">
       {/* Top Navbar */}
       <Navbar onOpenCreateApartmentModal={() => setIsCreateModalOpen(true)} />
 
       {/* Main Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 pt-3.5 pb-28 md:p-6 lg:p-8 lg:pb-8">
         {(isLoading || !isInitialized) && apartments.length === 0 ? (
           /* Skeleton Loading during initial load to prevent empty flash */
           <DashboardSkeleton />

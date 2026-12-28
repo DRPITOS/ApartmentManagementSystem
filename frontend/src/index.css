@@ -43,6 +43,36 @@ body {
   background: #94a3b8;
 }
 
+/* Mobile-only helper utilities */
+.safe-area-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes mobileSheetUp {
+  from {
+    opacity: 0.6;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 767px) {
+  .mobile-sheet-enter {
+    animation: mobileSheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
 /* Print optimization */
 @media print {
   @page {
