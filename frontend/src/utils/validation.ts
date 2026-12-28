@@ -12,6 +12,34 @@ export const loginSchema = z.object({
     .min(6, 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร'),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .min(1, 'กรุณากรอกอีเมล')
+    .email('รูปแบบอีเมลไม่ถูกต้อง ตัวอย่าง: owner@example.com'),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    email: z
+      .string()
+      .min(1, 'กรุณากรอกอีเมล')
+      .email('รูปแบบอีเมลไม่ถูกต้อง ตัวอย่าง: owner@example.com'),
+    otp: z
+      .string()
+      .min(1, 'กรุณากรอกรหัส OTP 6 หลัก')
+      .regex(/^\d{6}$/, 'รหัส OTP ต้องเป็นตัวเลข 6 หลัก'),
+    newPassword: z
+      .string()
+      .min(1, 'กรุณากรอกรหัสผ่านใหม่')
+      .min(6, 'รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร'),
+    confirmPassword: z.string().min(1, 'กรุณายืนยันรหัสผ่านใหม่'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน',
+    path: ['confirmPassword'],
+  });
+
 export const registerSchema = z.object({
   email: z
     .string()

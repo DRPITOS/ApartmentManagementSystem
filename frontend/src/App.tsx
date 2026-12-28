@@ -5,6 +5,7 @@ import { ApartmentProvider } from './contexts/ApartmentContext.js';
 import { Layout } from './components/Layout.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { RegisterPage } from './pages/RegisterPage.js';
+import { ResetPasswordPage } from './pages/ResetPasswordPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { MeterReadingPage } from './pages/MeterReadingPage.js';
 import { RoomListPage } from './pages/RoomListPage.js';
@@ -63,6 +64,22 @@ export const App: React.FC = () => {
               element={
                 <PublicOnlyRoute>
                   <RegisterPage />
+                </PublicOnlyRoute>
+              }
+            />
+            <Route
+              path="/reset-password"
+              element={
+                <PublicOnlyRoute>
+                  <ResetPasswordPage />
+                </PublicOnlyRoute>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <PublicOnlyRoute>
+                  <ResetPasswordPage />
                 </PublicOnlyRoute>
               }
             />

@@ -25,10 +25,15 @@ api.interceptors.request.use((config) => {
 });
 
 // Handle token expiration or unauthenticated errors
+const PUBLIC_AUTH_PATHS = ['/login', '/register', '/reset-password', '/forgot-password'];
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && !window.location.pathname.includes('/login')) {
+    const isPublicAuthPage = PUBLIC_AUTH_PATHS.some((path) =>
+      window.location.pathname.includes(path),
+    );
+    if (error.response?.status === 401 && !isPublicAuthPage) {
       localStorage.removeItem('token');
       localStorage.removeItem('owner');
       window.location.href = '/login';

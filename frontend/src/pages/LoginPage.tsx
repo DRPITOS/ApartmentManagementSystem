@@ -1,23 +1,32 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Building2, LogIn } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Building2, CheckCircle2, LogIn } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext.js';
 import { Input } from '../components/Input.js';
 import { loginSchema } from '../utils/validation.js';
 
+interface LoginLocationState {
+  email?: string;
+  resetSuccess?: boolean;
+}
+
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = (location.state as LoginLocationState | null) ?? null;
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(locationState?.email ?? '');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [serverError, setServerError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<boolean>(Boolean(locationState?.resetSuccess));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setServerError(null);
+    setResetNotice(false);
 
     // Front-end syntax validation
     const validationResult = loginSchema.safeParse({ email: email.trim(), password });
@@ -64,6 +73,13 @@ export const LoginPage: React.FC = () => {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-xl shadow-slate-100 rounded-3xl sm:px-10 border border-slate-200">
+          {resetNotice && (
+            <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium text-base flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>รีเซ็ตรหัสผ่านสำเร็จแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่</span>
+            </div>
+          )}
+
           {serverError && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium text-base">
               {serverError}
@@ -82,7 +98,7 @@ export const LoginPage: React.FC = () => {
               }}
               error={errors.email}
               required
-              autoFocus
+              autoFocus={!locationState?.email}
             />
 
             <Input
@@ -96,7 +112,18 @@ export const LoginPage: React.FC = () => {
               }}
               error={errors.password}
               required
+              autoFocus={Boolean(locationState?.email)}
             />
+
+            <div className="flex justify-end -mt-2">
+              <Link
+                to="/reset-password"
+                state={{ email: email.trim() }}
+                className="text-base font-semibold text-indigo-600 hover:text-indigo-700 hover:underline underline-offset-4 transition-colors"
+              >
+                ลืมรหัสผ่าน?
+              </Link>
+            </div>
 
             <button
               type="submit"
