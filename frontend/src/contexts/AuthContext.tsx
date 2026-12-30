@@ -1,12 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api.js';
-import type { Owner } from '../types/index.js';
+import type { Owner } from '../types';
+
+interface LoginRequestOptions {
+  signal?: AbortSignal;
+  timeout?: number;
+}
 
 interface AuthContextType {
   owner: Owner | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, options?: LoginRequestOptions) => Promise<void>;
   register: (data: { email: string; password: string; name: string; phoneNumber?: string }) => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
@@ -36,8 +41,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await api.get('/auth/me');
       setOwner(res.data);
       localStorage.setItem('owner', JSON.stringify(res.data));
-    } catch {
-      logout();
+    } catch (err: any) {
+      if (err?.response?.status === 401 || !localStorage.getItem('owner')) {
+        logout();
+      }
     } finally {
       setIsLoading(false);
     }
@@ -51,8 +58,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [token]);
 
-  const login = async (email: string, password: string) => {
-    const res = await api.post('/auth/login', { email, password });
+  const login = async (
+    email: string,
+    password: string,
+    options?: LoginRequestOptions,
+  ) => {
+    const res = await api.post(
+      '/auth/login',
+      { email, password },
+      {
+        signal: options?.signal,
+        timeout: options?.timeout,
+      },
+    );
     const { accessToken, owner: ownerData } = res.data;
     localStorage.setItem('token', accessToken);
     localStorage.setItem('owner', JSON.stringify(ownerData));
