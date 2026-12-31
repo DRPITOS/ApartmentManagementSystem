@@ -12,12 +12,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Receipt,
   FileText,
 } from 'lucide-react';
 import { useApartment } from '../contexts/ApartmentContext.js';
 import api from '../services/api.js';
-import type { MeterReading, PreviousLeftoverInfo } from '../types/index.js';
+import type { MeterReading, PreviousLeftoverInfo } from '../types';
 import { MeterReadingSkeleton } from '../components/Skeleton.js';
 import { BillModal } from '../components/BillModal.js';
 
@@ -80,8 +82,9 @@ export const MeterReadingPage: React.FC = () => {
   const [activeBillReading, setActiveBillReading] = useState<MeterReading | null>(null);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
 
-  // Mobile floor/status filter
+  // Mobile & desktop floor/status filters
   const [mobileFilter, setMobileFilter] = useState<'ALL' | 'UNSAVED' | number>('ALL');
+  const [desktopFilter, setDesktopFilter] = useState<'ALL' | 'UNSAVED' | number>('ALL');
 
   // Load rooms and previous/current readings
   const loadData = async () => {
@@ -201,6 +204,15 @@ export const MeterReadingPage: React.FC = () => {
     setSearchParams({ month: newMonth });
   };
 
+  const stepMonth = (delta: number) => {
+    if (!/^\d{4}-\d{2}$/.test(selectedMonth)) return;
+    const [yStr, mStr] = selectedMonth.split('-');
+    const date = new Date(parseInt(yStr, 10), parseInt(mStr, 10) - 1 + delta, 1);
+    const nextMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    setSelectedMonth(nextMonth);
+    setSearchParams({ month: nextMonth });
+  };
+
   const handleInputChange = (
     roomId: string,
     field: keyof RoomReadingState,
@@ -268,7 +280,7 @@ export const MeterReadingPage: React.FC = () => {
     const hasCurrW = !isNaN(currW);
     const wUnits = hasCurrW && currW >= prevW ? Math.round((currW - prevW) * 100) / 100 : 0;
 
-    let wCost = 0;
+    let wCost;
     if (state.waterBillingType === 'FLAT_RATE') {
       wCost = state.flatWaterRate;
     } else {
@@ -496,6 +508,26 @@ export const MeterReadingPage: React.FC = () => {
     if (mobileFilter === 'UNSAVED') return !r.isSaved;
     return (r.floor ?? 1) === mobileFilter;
   });
+
+  const filteredDesktopRoomStates = roomStates.filter((r) => {
+    if (desktopFilter === 'ALL') return true;
+    if (desktopFilter === 'UNSAVED') return !r.isSaved;
+    return (r.floor ?? 1) === desktopFilter;
+  });
+
+  const formatDesktopThaiMonth = (monthStr: string) => {
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    if (!/^\d{4}-\d{2}$/.test(monthStr)) return monthStr;
+    const [y, m] = monthStr.split('-');
+    return `${months[parseInt(m, 10) - 1] || m} ${parseInt(y, 10) + 543}`;
+  };
+
+  const formatDesktopThaiDate = (dateStr: string) => {
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear() + 543}`;
+  };
 
   const formatShortThaiMonth = (monthStr: string) => {
     const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -986,7 +1018,7 @@ export const MeterReadingPage: React.FC = () => {
                       type="button"
                       onClick={() => handleSaveSingleRoom(state.roomId)}
                       disabled={state.isSaving}
-                      className={`w-full min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs ${
+                      className={`w-full min-h-11.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs ${
                         state.isSaved
                           ? 'bg-slate-100 active:bg-slate-200 text-slate-800 border border-slate-200'
                           : 'bg-emerald-600 active:bg-emerald-700 text-white'
@@ -1011,7 +1043,7 @@ export const MeterReadingPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenSlip(state)}
-                        className="w-full min-h-[46px] rounded-xl bg-indigo-50 active:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full min-h-11.5 rounded-xl bg-indigo-50 active:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Receipt className="w-4 h-4" />
                         <span>ดูสลิปบิล</span>
@@ -1031,236 +1063,338 @@ export const MeterReadingPage: React.FC = () => {
         )}
       </div>
 
-      {/* ==================== DESKTOP VIEW (>= md) — Preserved Unchanged ==================== */}
-      <div className="hidden md:block space-y-6">
-      {/* Header & Month Controller */}
-      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              จดมิเตอร์น้ำ - ไฟฟ้า
-            </h2>
-            <span className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-base font-bold flex items-center gap-1">
-              <Zap className="w-4 h-4 text-amber-600" /> จดมิเตอร์
-            </span>
-          </div>
-          <p className="text-base text-slate-600 mt-1">
-            หอพัก: <strong className="text-slate-900">{selectedApartment.name}</strong>
-            {selectedApartment.nickname ? ` (${selectedApartment.nickname})` : ''} — กรอกเลขมิเตอร์ใหม่ พร้อมกำหนดค่าขยะ ส่วนกลาง ค่าอื่นๆ และหมายเหตุบนสลิปได้
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5 mt-2 text-sm sm:text-base text-slate-600">
-            <span>⚡ ไฟ: <strong>{selectedApartment.defaultElectricityRate} บ./หน่วย</strong></span>
-            <span>•</span>
-            <span>💧 น้ำ: <strong>{selectedApartment.waterBillingType === 'FLAT_RATE' ? `เหมาจ่าย ${selectedApartment.flatWaterRate} บ./ด.` : `${selectedApartment.defaultWaterRate} บ./หน่วย`}</strong></span>
-            {selectedApartment.commonFee ? (
-              <>
+      {/* ==================== DESKTOP VIEW (>= md) ==================== */}
+      <div className="hidden md:block space-y-5">
+        {/* Sticky Meter Control Toolbar */}
+        <div className="sticky top-4 z-20 bg-white/95 backdrop-blur-md rounded-2xl p-4 xl:p-5 border border-slate-200/90 shadow-sm space-y-3">
+          {/* Top Row: Title on Left, Month/Date/SaveAll on Right */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-black text-slate-900 tracking-tight leading-tight whitespace-nowrap">
+                  จดมิเตอร์น้ำ - ไฟฟ้า
+                </h1>
+                <span className="hidden 2xl:inline-flex bg-indigo-50 text-indigo-700 border border-indigo-200/80 px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">
+                  {selectedApartment.name}
+                  {selectedApartment.nickname ? ` (${selectedApartment.nickname})` : ''}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Zap className="w-3.5 h-3.5 text-amber-500" />
+                  <strong className="text-slate-700">{selectedApartment.defaultElectricityRate} บ./น.</strong>
+                </span>
                 <span>•</span>
-                <span>ส่วนกลาง: <strong>{selectedApartment.commonFee} บ.</strong></span>
-              </>
-            ) : null}
-            {selectedApartment.trashFee ? (
-              <>
-                <span>•</span>
-                <span>ขยะ: <strong>{selectedApartment.trashFee} บ.</strong></span>
-              </>
-            ) : null}
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Droplets className="w-3.5 h-3.5 text-sky-500" />
+                  <strong className="text-slate-700">
+                    {selectedApartment.waterBillingType === 'FLAT_RATE'
+                      ? `เหมา ${selectedApartment.flatWaterRate} บ./ด.`
+                      : `${selectedApartment.defaultWaterRate} บ./น.`}
+                  </strong>
+                </span>
+                {selectedApartment.commonFee ? (
+                  <>
+                    <span>•</span>
+                    <span className="whitespace-nowrap">
+                      ส่วนกลาง <strong className="text-slate-700">{selectedApartment.commonFee} บ.</strong>
+                    </span>
+                  </>
+                ) : null}
+                {selectedApartment.trashFee ? (
+                  <>
+                    <span>•</span>
+                    <span className="whitespace-nowrap">
+                      ขยะ <strong className="text-slate-700">{selectedApartment.trashFee} บ.</strong>
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Aligned Non-Overlapping Controls */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* Month Stepper Pill */}
+              <div className="inline-flex items-center bg-slate-50 border border-slate-200/90 rounded-xl p-1">
+                <button
+                  type="button"
+                  onClick={() => stepMonth(-1)}
+                  className="w-7 h-7 rounded-lg hover:bg-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="เดือนก่อนหน้า"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <label className="relative inline-flex items-center justify-center px-2 min-w-23 h-7 text-xs font-bold text-slate-900 whitespace-nowrap cursor-pointer hover:text-indigo-700">
+                  <span>{formatDesktopThaiMonth(selectedMonth)}</span>
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={handleMonthChange}
+                    className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                    aria-label="เลือกรอบบิล"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => stepMonth(1)}
+                  className="w-7 h-7 rounded-lg hover:bg-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="เดือนถัดไป"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Reading Date Pill */}
+              <label className="relative inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/90 rounded-xl px-3 h-9 text-xs font-bold text-slate-800 whitespace-nowrap cursor-pointer transition-colors">
+                <Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span className="text-slate-500 font-semibold">จดวันที่:</span>
+                <span>{formatDesktopThaiDate(readingDate)}</span>
+                <input
+                  type="date"
+                  value={readingDate}
+                  onChange={(e) => setReadingDate(e.target.value)}
+                  className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                  title="วันที่จดมิเตอร์ (ค่าเริ่มต้นคือวันนี้ สามารถปรับเปลี่ยนได้ตามต้องการ)"
+                />
+              </label>
+
+              {/* Save All Primary CTA */}
+              <button
+                type="button"
+                onClick={handleSaveAll}
+                disabled={isLoading || roomStates.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm shadow-indigo-200/80 transition-all disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>บันทึกทั้งหมด ({roomStates.length} ห้อง)</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          <div className="flex-1 sm:flex-none flex items-center gap-2 bg-slate-50 p-2 sm:p-3 rounded-2xl border border-slate-200">
-            <Calendar className="w-5 h-5 text-indigo-600 ml-1 shrink-0" />
-            <span className="text-base font-bold text-slate-700 shrink-0">รอบบิล:</span>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={handleMonthChange}
-              className="flex-1 sm:flex-none min-w-0 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            />
-          </div>
-
-          <div className="flex-1 sm:flex-none flex items-center gap-2 bg-slate-50 p-2 sm:p-3 rounded-2xl border border-slate-200">
-            <Calendar className="w-5 h-5 text-emerald-600 ml-1 shrink-0" />
-            <span className="text-base font-bold text-slate-700 shrink-0">จดวันที่:</span>
-            <input
-              type="date"
-              value={readingDate}
-              onChange={(e) => setReadingDate(e.target.value)}
-              className="flex-1 sm:flex-none min-w-0 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-200"
-              title="วันที่จดมิเตอร์ (ค่าเริ่มต้นคือวันนี้ สามารถปรับเปลี่ยนได้ตามต้องการ)"
-            />
-          </div>
-
-          <button
-            onClick={handleSaveAll}
-            disabled={isLoading || roomStates.length === 0}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base sm:text-lg shadow-md shadow-indigo-100 transition-all disabled:opacity-50"
-          >
-            <Save className="w-5 h-5" />
-            <span>บันทึกทั้งหมด</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Global Alerts */}
-      {globalMessage && (
-        <div
-          className={`p-4 rounded-2xl border font-bold text-base sm:text-lg flex items-center gap-2 ${
-            globalMessage.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          {globalMessage.type === 'success' ? (
-            <CheckCircle className="w-6 h-6 text-emerald-600 shrink-0" />
-          ) : (
-            <AlertCircle className="w-6 h-6 text-rose-600 shrink-0" />
-          )}
-          <span>{globalMessage.text}</span>
-        </div>
-      )}
-
-      {/* Room Meter Cards */}
-      {roomStates.length > 0 ? (
-        <div className="space-y-4">
-          {roomStates.map((state) => {
-            const { eUnits, eCost, wUnits, wCost, basePrice, commonFee, trashFee, otherFees, total } =
-              calculateRoom(state);
-            const isFeesExpanded = expandedFeesRoomIds[state.roomId] || false;
-
-            return (
-              <div
-                key={state.roomId}
-                className={`bg-white rounded-3xl p-5 sm:p-7 border-2 transition-all ${
-                  state.isSaved
-                    ? 'border-emerald-300 shadow-xs'
-                    : 'border-slate-200 shadow-md'
+          {/* Bottom Row: Floor/Status Filter Pills + Live Progress Bar */}
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDesktopFilter('ALL')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border ${
+                  desktopFilter === 'ALL'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
                 }`}
               >
-                {/* Room Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2 mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-black text-xl flex items-center justify-center shadow-xs">
-                      {state.roomNumber}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                          ห้อง {state.roomNumber}
-                        </span>
-                        {state.floor && (
-                          <span className="text-sm font-semibold bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-lg">
-                            ชั้น {state.floor}
-                          </span>
-                        )}
-                        {state.isSaved && (
-                          <span className="inline-flex items-center gap-1 text-sm font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                            <Check className="w-4 h-4 text-emerald-600" /> บันทึกแล้ว
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm sm:text-base text-slate-500">
-                        ผู้เช่า: <strong className="text-slate-700">{state.tenantName || 'ห้องว่าง'}</strong> | ค่าเช่าห้องฐาน:{' '}
-                        <strong className="text-indigo-600">฿{basePrice.toLocaleString('th-TH')}</strong>
-                      </p>
-                    </div>
-                  </div>
+                ทุกชั้น ({roomStates.length})
+              </button>
+              {availableFloors.map((floor) => {
+                const floorCount = roomStates.filter((r) => (r.floor ?? 1) === floor).length;
+                const active = desktopFilter === floor;
+                return (
+                  <button
+                    key={floor}
+                    type="button"
+                    onClick={() => setDesktopFilter(floor)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
+                    }`}
+                  >
+                    ชั้น {floor} ({floorCount})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setDesktopFilter('UNSAVED')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border ${
+                  desktopFilter === 'UNSAVED'
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                }`}
+              >
+                ยังไม่จด ({unsavedRoomsCount})
+              </button>
+            </div>
 
-                  {/* Actions: View Slip & Single Save Button */}
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    {state.isSaved && state.lastReading && (
+            {/* Live Progress Indicator */}
+            <div className="flex items-center gap-3">
+              <div className="w-28 xl:w-36 h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                  style={{ width: `${meterProgressPercent}%` }}
+                />
+              </div>
+              <span className="text-xs font-bold text-slate-700 whitespace-nowrap tabular-nums">
+                จดแล้ว <strong className="text-emerald-700">{savedRoomsCount}</strong> / {roomStates.length} ห้อง ({meterProgressPercent}%)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Global Alerts */}
+        {globalMessage && (
+          <div
+            className={`p-4 rounded-2xl border font-bold text-sm flex items-center gap-2.5 ${
+              globalMessage.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {globalMessage.type === 'success' ? (
+              <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            )}
+            <span>{globalMessage.text}</span>
+          </div>
+        )}
+
+        {/* Streamlined Desktop Room Meter Cards */}
+        {filteredDesktopRoomStates.length > 0 ? (
+          <div className="space-y-4">
+            {filteredDesktopRoomStates.map((state) => {
+              const { eUnits, eCost, wUnits, wCost, basePrice, commonFee, trashFee, otherFees, total } =
+                calculateRoom(state);
+              const isFeesExpanded = expandedFeesRoomIds[state.roomId] || false;
+
+              return (
+                <div
+                  key={state.roomId}
+                  className={`bg-white rounded-2xl p-5 border-2 transition-all space-y-4 ${
+                    state.isSaved
+                      ? 'border-emerald-300/90 shadow-xs'
+                      : 'border-slate-200/90 shadow-xs hover:border-indigo-200'
+                  }`}
+                >
+                  {/* Compact Room Card Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl font-black text-base flex items-center justify-center shrink-0 shadow-2xs ${
+                          state.isSaved
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-indigo-600 text-white'
+                        }`}
+                      >
+                        {state.roomNumber}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-lg font-extrabold text-slate-900 leading-tight">
+                            ห้อง {state.roomNumber}
+                          </span>
+                          <span className="text-sm font-medium text-slate-500">
+                            • {state.tenantName || 'ห้องว่าง'}
+                          </span>
+                          {state.floor && (
+                            <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
+                              ชั้น {state.floor}
+                            </span>
+                          )}
+                          {state.isSaved && (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                              <Check className="w-3.5 h-3.5 text-emerald-600" /> บันทึกแล้ว
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Live Total + Slip & Save Actions */}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-baseline gap-1.5 mr-1">
+                        <span className="text-xs font-semibold text-slate-500">รวมบิล</span>
+                        <span className="text-xl font-black text-indigo-700 tabular-nums">
+                          ฿{total.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+
+                      {state.isSaved && state.lastReading && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSlip(state)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200/90 text-sm font-bold transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
+                        >
+                          <Receipt className="w-4 h-4" />
+                          <span>ดูสลิปบิล</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => handleOpenSlip(state)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-base font-bold transition-all shadow-xs"
+                        onClick={() => handleSaveSingleRoom(state.roomId)}
+                        disabled={state.isSaving}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold transition-colors shadow-2xs cursor-pointer whitespace-nowrap ${
+                          state.isSaved
+                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        }`}
                       >
-                        <Receipt className="w-4 h-4" />
-                        <span>ดูสลิปบิล</span>
+                        {state.isSaving ? (
+                          <span>กำลังบันทึก...</span>
+                        ) : state.isSaved ? (
+                          <>
+                            <Check className="w-4 h-4 text-emerald-600" />
+                            <span>อัปเดต</span>
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-4 h-4" />
+                            <span>บันทึกห้องนี้</span>
+                          </>
+                        )}
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => handleSaveSingleRoom(state.roomId)}
-                      disabled={state.isSaving}
-                      className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-base font-bold transition-all shadow-xs ${
-                        state.isSaved
-                          ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                          : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      }`}
-                    >
-                      {state.isSaving ? (
-                        <span>กำลังบันทึก...</span>
-                      ) : state.isSaved ? (
-                        <>
-                          <Check className="w-5 h-5 text-emerald-600" />
-                          <span>บันทึกแล้ว (อัปเดต)</span>
-                        </>
-                      ) : (
-                        <>
-                          <Save className="w-5 h-5" />
-                          <span>บันทึกห้องนี้</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Error message for room */}
-                {state.error && (
-                  <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-base flex items-center gap-2">
-                    <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-                    <span>{state.error}</span>
-                  </div>
-                )}
-
-                {/* Inputs Grid: Electricity & Water */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
-                  {/* Electricity Meter Card */}
-                  <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 sm:p-5">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2 text-amber-900 font-bold text-lg">
-                        <Zap className="w-5 h-5 text-amber-600" />
-                        <span>มิเตอร์ไฟฟ้า</span>
-                      </div>
-                      <span className="text-sm font-semibold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg">
-                        {state.electricityRate} บ./หน่วย
-                      </span>
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-2 gap-3 items-end">
-                      {/* Previous number */}
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {state.isResetElec ? 'เลขมิเตอร์ใหม่ (ตั้งต้น)' : 'เลขครั้งก่อน (ในระบบ)'}
+                  {/* Error message for room */}
+                  {state.error && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-sm flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>{state.error}</span>
+                    </div>
+                  )}
+
+                  {/* 2-Column Side-by-Side Electricity & Water Boxes */}
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    {/* Electricity Box */}
+                    <div className="bg-amber-50/60 border border-amber-200/90 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span className="font-bold text-amber-950 text-sm">มิเตอร์ไฟฟ้า</span>
+                          <span className="text-xs font-bold text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-md">
+                            {state.electricityRate} บ./หน่วย
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleResetMeter(state.roomId, 'electricity')}
-                            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md transition-colors ${
-                              state.isResetElec
-                                ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
-                                : 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                            }`}
-                            title={state.isResetElec ? 'ยกเลิกการรีเซ็ต และใช้เลขครั้งก่อนเดิม' : 'คลิกเพื่อรีเซ็ตเลขมิเตอร์ กรณีเปลี่ยนมิเตอร์ใหม่'}
-                          >
-                            {state.isResetElec ? (
-                              <>
-                                <RotateCcw className="w-3 h-3" />
-                                <span>ยกเลิก</span>
-                              </>
-                            ) : (
-                              <>
-                                <RefreshCw className="w-3 h-3" />
-                                <span>เปลี่ยนมิเตอร์/รีเซ็ต</span>
-                              </>
-                            )}
-                          </button>
                         </div>
 
+                        <button
+                          type="button"
+                          onClick={() => toggleResetMeter(state.roomId, 'electricity')}
+                          className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                            state.isResetElec
+                              ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
+                              : 'bg-white/80 text-amber-800 hover:bg-amber-100 border border-amber-200/80'
+                          }`}
+                          title={state.isResetElec ? 'ยกเลิกการรีเซ็ต และใช้เลขครั้งก่อนเดิม' : 'คลิกเพื่อรีเซ็ตเลขมิเตอร์ กรณีเปลี่ยนมิเตอร์ใหม่'}
+                        >
+                          {state.isResetElec ? (
+                            <>
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>ยกเลิก</span>
+                            </>
+                          ) : (
+                            <>
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>รีเซ็ต</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
                         {state.isResetElec ? (
-                          <div className="relative">
+                          <div className="relative flex-1 min-w-0">
                             <input
                               type="number"
                               step="0.01"
@@ -1270,101 +1404,90 @@ export const MeterReadingPage: React.FC = () => {
                               onChange={(e) =>
                                 handleInputChange(state.roomId, 'previousElectricity', e.target.value)
                               }
-                              className="w-full bg-white border-2 border-amber-500 rounded-xl px-3 py-2 text-base sm:text-lg font-bold text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                              className="w-full bg-white border-2 border-amber-500 rounded-xl px-3 py-2 text-base font-bold text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-300"
                             />
                             <button
                               type="button"
                               onClick={() => handleInputChange(state.roomId, 'previousElectricity', '0')}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold px-2 py-0.5 rounded"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold px-2 py-0.5 rounded cursor-pointer"
                             >
                               = 0
                             </button>
                           </div>
                         ) : (
-                          <div className="bg-slate-100/90 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-lg font-bold text-slate-600 flex items-center justify-between">
-                            <span>{state.previousElectricity}</span>
-                            <span className="text-xs text-slate-600">หน่วย</span>
+                          <div className="flex-1 min-w-0 bg-white/80 border border-slate-200/90 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-500 flex items-center justify-between gap-2">
+                            <span className="truncate">เลขครั้งก่อน:</span>
+                            <strong className="text-base font-extrabold text-slate-800 tabular-nums">
+                              {state.previousElectricity}
+                            </strong>
                           </div>
                         )}
-                      </div>
 
-                      {/* Current number input */}
-                      <div>
-                        <label className="block text-sm sm:text-base font-semibold text-slate-900 mb-1">
-                          เลขจดใหม่ <span className="text-rose-500">*</span>
-                        </label>
+                        <span className="text-slate-400 font-bold shrink-0">→</span>
+
                         <input
                           type="number"
                           step="0.01"
                           min={parseFloat(state.previousElectricity) || 0}
-                          placeholder={`≥ ${state.previousElectricity || 0}`}
+                          placeholder={`เลขจดใหม่ (≥ ${state.previousElectricity || 0})`}
                           value={state.currentElectricity}
                           onChange={(e) =>
                             handleInputChange(state.roomId, 'currentElectricity', e.target.value)
                           }
-                          className="w-full bg-white border-2 border-amber-400 rounded-xl px-3 py-2 text-lg sm:text-xl font-extrabold text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          className="flex-1 min-w-0 bg-white border-2 border-amber-400 rounded-xl px-3.5 py-2 text-lg font-extrabold text-amber-950 tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-300"
                         />
                       </div>
-                    </div>
 
-                    {/* Calculated units & cost */}
-                    <div className="mt-3 pt-3 border-t border-amber-200/80 flex items-center justify-between text-base">
-                      <span className="font-medium text-amber-900">
-                        ใช้ไป: <strong className="text-lg font-bold text-amber-700">{eUnits}</strong> หน่วย
-                      </span>
-                      <span className="font-extrabold text-amber-900 text-lg">
-                        = ฿{eCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Water Meter Card */}
-                  <div className="bg-sky-50/60 border border-sky-200 rounded-2xl p-4 sm:p-5">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2 text-sky-900 font-bold text-lg">
-                        <Droplets className="w-5 h-5 text-sky-600" />
-                        <span>มิเตอร์น้ำประปา</span>
+                      <div className="flex items-center justify-between text-sm pt-1 border-t border-amber-200/60">
+                        <span className="font-medium text-amber-900">
+                          ใช้ไป <strong className="font-extrabold text-amber-800 tabular-nums">{eUnits}</strong> หน่วย
+                        </span>
+                        <span className="font-extrabold text-amber-950 text-base tabular-nums">
+                          = ฿{eCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                        </span>
                       </div>
-                      <span className="text-sm font-semibold text-sky-800 bg-sky-100 px-2.5 py-1 rounded-lg">
-                        {state.waterBillingType === 'FLAT_RATE'
-                          ? `เหมาจ่าย ${state.flatWaterRate} บ.`
-                          : `${state.waterRate} บ./หน่วย`}
-                      </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 items-end">
-                      {/* Previous number */}
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            {state.isResetWater ? 'เลขมิเตอร์ใหม่ (ตั้งต้น)' : 'เลขครั้งก่อน (ในระบบ)'}
+                    {/* Water Box */}
+                    <div className="bg-sky-50/60 border border-sky-200/90 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Droplets className="w-4 h-4 text-sky-600 shrink-0" />
+                          <span className="font-bold text-sky-950 text-sm">มิเตอร์น้ำประปา</span>
+                          <span className="text-xs font-bold text-sky-800 bg-sky-100/90 px-2 py-0.5 rounded-md">
+                            {state.waterBillingType === 'FLAT_RATE'
+                              ? `เหมาจ่าย ${state.flatWaterRate} บ.`
+                              : `${state.waterRate} บ./หน่วย`}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleResetMeter(state.roomId, 'water')}
-                            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md transition-colors ${
-                              state.isResetWater
-                                ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
-                                : 'bg-sky-100 text-sky-800 hover:bg-sky-200'
-                            }`}
-                            title={state.isResetWater ? 'ยกเลิกการรีเซ็ต และใช้เลขครั้งก่อนเดิม' : 'คลิกเพื่อรีเซ็ตเลขมิเตอร์ กรณีเปลี่ยนมิเตอร์ใหม่'}
-                          >
-                            {state.isResetWater ? (
-                              <>
-                                <RotateCcw className="w-3 h-3" />
-                                <span>ยกเลิก</span>
-                              </>
-                            ) : (
-                              <>
-                                <RefreshCw className="w-3 h-3" />
-                                <span>เปลี่ยนมิเตอร์/รีเซ็ต</span>
-                              </>
-                            )}
-                          </button>
                         </div>
 
+                        <button
+                          type="button"
+                          onClick={() => toggleResetMeter(state.roomId, 'water')}
+                          className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                            state.isResetWater
+                              ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
+                              : 'bg-white/80 text-sky-800 hover:bg-sky-100 border border-sky-200/80'
+                          }`}
+                          title={state.isResetWater ? 'ยกเลิกการรีเซ็ต และใช้เลขครั้งก่อนเดิม' : 'คลิกเพื่อรีเซ็ตเลขมิเตอร์ กรณีเปลี่ยนมิเตอร์ใหม่'}
+                        >
+                          {state.isResetWater ? (
+                            <>
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>ยกเลิก</span>
+                            </>
+                          ) : (
+                            <>
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>รีเซ็ต</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
                         {state.isResetWater ? (
-                          <div className="relative">
+                          <div className="relative flex-1 min-w-0">
                             <input
                               type="number"
                               step="0.01"
@@ -1374,233 +1497,216 @@ export const MeterReadingPage: React.FC = () => {
                               onChange={(e) =>
                                 handleInputChange(state.roomId, 'previousWater', e.target.value)
                               }
-                              className="w-full bg-white border-2 border-sky-500 rounded-xl px-3 py-2 text-base sm:text-lg font-bold text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                              className="w-full bg-white border-2 border-sky-500 rounded-xl px-3 py-2 text-base font-bold text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-300"
                             />
                             <button
                               type="button"
                               onClick={() => handleInputChange(state.roomId, 'previousWater', '0')}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold px-2 py-0.5 rounded"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold px-2 py-0.5 rounded cursor-pointer"
                             >
                               = 0
                             </button>
                           </div>
                         ) : (
-                          <div className="bg-slate-100/90 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-lg font-bold text-slate-600 flex items-center justify-between">
-                            <span>{state.previousWater}</span>
-                            <span className="text-xs text-slate-600">หน่วย</span>
+                          <div className="flex-1 min-w-0 bg-white/80 border border-slate-200/90 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-500 flex items-center justify-between gap-2">
+                            <span className="truncate">เลขครั้งก่อน:</span>
+                            <strong className="text-base font-extrabold text-slate-800 tabular-nums">
+                              {state.previousWater}
+                            </strong>
                           </div>
                         )}
-                      </div>
 
-                      {/* Current number input */}
-                      <div>
-                        <label className="block text-sm sm:text-base font-semibold text-slate-900 mb-1">
-                          เลขจดใหม่ <span className="text-rose-500">*</span>
-                        </label>
+                        <span className="text-slate-400 font-bold shrink-0">→</span>
+
                         <input
                           type="number"
                           step="0.01"
                           min={parseFloat(state.previousWater) || 0}
-                          placeholder={`≥ ${state.previousWater || 0}`}
+                          placeholder={`เลขจดใหม่ (≥ ${state.previousWater || 0})`}
                           value={state.currentWater}
                           onChange={(e) =>
                             handleInputChange(state.roomId, 'currentWater', e.target.value)
                           }
-                          className="w-full bg-white border-2 border-sky-400 rounded-xl px-3 py-2 text-lg sm:text-xl font-extrabold text-sky-950 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                          className="flex-1 min-w-0 bg-white border-2 border-sky-400 rounded-xl px-3.5 py-2 text-lg font-extrabold text-sky-950 tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-300"
                         />
                       </div>
-                    </div>
 
-                    {/* Calculated units & cost */}
-                    <div className="mt-3 pt-3 border-t border-sky-200/80 flex items-center justify-between text-base">
-                      <span className="font-medium text-sky-900">
-                        {state.waterBillingType === 'FLAT_RATE' ? (
-                          <span>เหมาจ่ายรายเดือน</span>
+                      <div className="flex items-center justify-between text-sm pt-1 border-t border-sky-200/60">
+                        <span className="font-medium text-sky-900">
+                          {state.waterBillingType === 'FLAT_RATE' ? (
+                            <span>เหมาจ่ายรายเดือน</span>
+                          ) : (
+                            <>
+                              ใช้ไป <strong className="font-extrabold text-sky-800 tabular-nums">{wUnits}</strong> หน่วย
+                            </>
+                          )}
+                        </span>
+                        <span className="font-extrabold text-sky-950 text-base tabular-nums">
+                          = ฿{wCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Slim Footer: Extra Fees Accordion Trigger + Inline Cost Breakdown */}
+                  <div className="pt-3 border-t border-slate-100 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleFeesExpanded(state.roomId)}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                        <span>ค่าขยะ, ส่วนกลาง, ค่าอื่นๆ & หมายเหตุบนสลิป</span>
+                        {(commonFee > 0 || trashFee > 0 || otherFees !== 0 || state.slipNote) && (
+                          <span className="bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded text-[11px]">
+                            มีข้อมูล
+                          </span>
+                        )}
+                        {isFeesExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-slate-400" />
                         ) : (
+                          <ChevronDown className="w-4 h-4 text-slate-400" />
+                        )}
+                      </button>
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 tabular-nums">
+                        <span>
+                          เช่า <strong className="text-slate-800">฿{basePrice.toLocaleString('th-TH')}</strong>
+                        </span>
+                        <span>+</span>
+                        <span>
+                          ไฟ <strong className="text-slate-800">฿{eCost.toLocaleString('th-TH')}</strong>
+                        </span>
+                        <span>+</span>
+                        <span>
+                          น้ำ <strong className="text-slate-800">฿{wCost.toLocaleString('th-TH')}</strong>
+                        </span>
+                        {commonFee > 0 && (
                           <>
-                            ใช้ไป: <strong className="text-lg font-bold text-sky-700">{wUnits}</strong> หน่วย
+                            <span>+</span>
+                            <span>
+                              ส่วนกลาง <strong className="text-slate-800">฿{commonFee}</strong>
+                            </span>
                           </>
                         )}
-                      </span>
-                      <span className="font-extrabold text-sky-900 text-lg">
-                        = ฿{wCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Additional Fees & Remarks Dropdown/Accordion */}
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => toggleFeesExpanded(state.roomId)}
-                    className="flex items-center justify-between w-full p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-sm sm:text-base transition-colors"
-                  >
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-indigo-600" />
-                      <span>
-                        ค่าขยะ, ส่วนกลาง, ค่าใช้จ่ายอื่นๆ และหมายเหตุบนสลิป
-                      </span>
-                      {(commonFee > 0 || trashFee > 0 || otherFees !== 0 || state.slipNote) && (
-                        <span className="text-xs font-semibold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-md">
-                          มีรายการเพิ่มเติม
-                        </span>
-                      )}
-                    </div>
-                    {isFeesExpanded ? (
-                      <ChevronUp className="w-5 h-5 text-slate-400" />
-                    ) : (
-                      <ChevronDown className="w-5 h-5 text-slate-400" />
-                    )}
-                  </button>
-
-                  {isFeesExpanded && (
-                    <div className="mt-3 p-4 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-4">
-                      {/* Fees row */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            ค่าส่วนกลาง (บาท)
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={state.commonFee}
-                            onChange={(e) =>
-                              handleInputChange(state.roomId, 'commonFee', e.target.value)
-                            }
-                            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            ค่าขยะ (บาท)
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={state.trashFee}
-                            onChange={(e) =>
-                              handleInputChange(state.roomId, 'trashFee', e.target.value)
-                            }
-                            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            ค่าใช้จ่ายอื่นๆ (บาท)
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={state.otherFees}
-                            onChange={(e) =>
-                              handleInputChange(state.roomId, 'otherFees', e.target.value)
-                            }
-                            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Remarks for other fees */}
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                          หมายเหตุสำหรับค่าใช้จ่ายอื่นๆ (จะแสดงในรายการบิล)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="เช่น ค่าที่จอดรถ, ค่าล้างแอร์, ค่าคีย์การ์ด"
-                          value={state.otherFeesNote}
-                          onChange={(e) =>
-                            handleInputChange(state.roomId, 'otherFeesNote', e.target.value)
-                          }
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                        />
-                      </div>
-
-                      {/* Slip Remarks for room */}
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                          หมายเหตุบนสลิปสำหรับห้องนี้ (Remarks on Slip)
-                        </label>
-                        <textarea
-                          rows={2}
-                          placeholder="ข้อความหมายเหตุที่จะพิมพ์ลงบนสลิปของห้องนี้ เช่น ชำระเงินก่อนวันที่ 5"
-                          value={state.slipNote}
-                          onChange={(e) =>
-                            handleInputChange(state.roomId, 'slipNote', e.target.value)
-                          }
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                        />
-                        <p className="text-xs text-slate-500 mt-1">
-                          *ดึงมาจากเทมเพลตของหอพักเริ่มต้น สามารถพิมพ์เพิ่มเติมหรือแก้ไขเฉพาะห้องนี้ได้
-                        </p>
+                        {trashFee > 0 && (
+                          <>
+                            <span>+</span>
+                            <span>
+                              ขยะ <strong className="text-slate-800">฿{trashFee}</strong>
+                            </span>
+                          </>
+                        )}
+                        {otherFees !== 0 && (
+                          <>
+                            <span>{otherFees > 0 ? '+' : ''}</span>
+                            <span>
+                              อื่นๆ <strong className="text-slate-800">฿{otherFees}</strong>
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
-                  )}
-                </div>
 
-                {/* Total Summary Footer for Room */}
-                <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50 -mx-5 -mb-5 sm:-mx-7 sm:-mb-7 p-4 sm:p-5 rounded-b-3xl">
-                  <div className="flex flex-wrap items-center gap-3 text-sm sm:text-base text-slate-700">
-                    <span>
-                      ห้อง: <strong>฿{basePrice.toLocaleString('th-TH')}</strong>
-                    </span>
-                    <span>+</span>
-                    <span>
-                      ไฟ: <strong>฿{eCost.toLocaleString('th-TH')}</strong>
-                    </span>
-                    <span>+</span>
-                    <span>
-                      น้ำ: <strong>฿{wCost.toLocaleString('th-TH')}</strong>
-                    </span>
-                    {commonFee > 0 && (
-                      <>
-                        <span>+</span>
-                        <span>
-                          ส่วนกลาง: <strong>฿{commonFee}</strong>
-                        </span>
-                      </>
-                    )}
-                    {trashFee > 0 && (
-                      <>
-                        <span>+</span>
-                        <span>
-                          ขยะ: <strong>฿{trashFee}</strong>
-                        </span>
-                      </>
-                    )}
-                    {otherFees > 0 && (
-                      <>
-                        <span>+</span>
-                        <span>
-                          อื่นๆ: <strong>฿{otherFees}</strong>
-                        </span>
-                      </>
+                    {isFeesExpanded && (
+                      <div className="p-4 bg-slate-50/80 border border-slate-200 rounded-2xl space-y-3.5">
+                        <div className="grid grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              ค่าส่วนกลาง (บาท)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={state.commonFee}
+                              onChange={(e) =>
+                                handleInputChange(state.roomId, 'commonFee', e.target.value)
+                              }
+                              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              ค่าขยะ (บาท)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={state.trashFee}
+                              onChange={(e) =>
+                                handleInputChange(state.roomId, 'trashFee', e.target.value)
+                              }
+                              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              ค่าใช้จ่ายอื่นๆ (บาท, ติดลบได้)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={state.otherFees}
+                              onChange={(e) =>
+                                handleInputChange(state.roomId, 'otherFees', e.target.value)
+                              }
+                              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              หมายเหตุสำหรับค่าใช้จ่ายอื่นๆ (แสดงในรายการบิล)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="เช่น ค่าที่จอดรถ, ค่าล้างแอร์, ค่าคีย์การ์ด"
+                              value={state.otherFeesNote}
+                              onChange={(e) =>
+                                handleInputChange(state.roomId, 'otherFeesNote', e.target.value)
+                              }
+                              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              หมายเหตุบนสลิปสำหรับห้องนี้ (Remarks on Slip)
+                            </label>
+                            <textarea
+                              rows={2}
+                              placeholder="ข้อความหมายเหตุที่จะพิมพ์ลงบนสลิปของห้องนี้"
+                              value={state.slipNote}
+                              onChange={(e) =>
+                                handleInputChange(state.roomId, 'slipNote', e.target.value)
+                              }
+                              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-base sm:text-lg font-bold text-slate-700">รวมบิล:</span>
-                    <span className="text-2xl sm:text-3xl font-black text-indigo-700">
-                      ฿{total.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="bg-white rounded-3xl p-12 text-center border border-slate-200">
-          <p className="text-xl text-slate-500">ยังไม่มีห้องพักในหอพักนี้</p>
-        </div>
-      )}
+              );
+            })}
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/90 text-slate-500">
+            <p className="text-base font-semibold">
+              {roomStates.length === 0
+                ? 'ยังไม่มีห้องพักในหอพักนี้'
+                : 'ไม่พบห้องพักในตัวกรองที่เลือก'}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Bill Preview Modal */}

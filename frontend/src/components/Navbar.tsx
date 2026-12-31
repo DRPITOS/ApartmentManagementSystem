@@ -33,10 +33,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCreateApartmentModal }) =>
     { to: '/apartments', label: 'ตั้งค่าหอพัก', icon: Settings2 },
   ];
 
+  const ownerInitial = (owner?.name || 'เ').trim().charAt(0).toUpperCase();
+
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 md:bg-white backdrop-blur-md md:backdrop-blur-none border-b border-slate-200/80 md:border-slate-200 shadow-xs">
-        {/* Mobile Compact Header (< md) */}
+      {/* ==================== MOBILE & TABLET TOP HEADER (< lg) ==================== */}
+      <header className="lg:hidden sticky top-0 z-40 bg-white/95 md:bg-white backdrop-blur-md md:backdrop-blur-none border-b border-slate-200/80 md:border-slate-200 shadow-xs">
+        {/* Mobile Compact Header (< md) — Preserved Unchanged */}
         <div className="md:hidden px-3.5 h-15 flex items-center justify-between gap-2">
           {apartments.length > 0 && selectedApartment ? (
             <button
@@ -76,102 +79,176 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCreateApartmentModal }) =>
           </button>
         </div>
 
-        {/* Desktop & Tablet Navbar (>= md) — Preserved Unchanged */}
-        <div className="hidden md:block max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between min-h-18 py-2 gap-2 sm:gap-4">
-            {/* Logo & Apartment Switcher */}
-            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-              <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-100 group-hover:scale-105 transition-transform shrink-0">
-                  <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
-                </div>
-                <div className="hidden sm:block text-left">
-                  <span className="block text-lg sm:text-xl font-bold text-slate-900 leading-tight whitespace-nowrap">
-                    Apartment System
-                  </span>
-                  <span className="block text-xs sm:text-sm font-medium text-indigo-600 whitespace-nowrap">
-                    ระบบบริหารหอพัก & มิเตอร์น้ำไฟ
-                  </span>
-                </div>
-              </Link>
-
-              {/* Apartment Selector Dropdown */}
-              {apartments.length > 0 && (
-                <div className="relative flex items-center">
-                  <div className="flex items-center bg-indigo-50/80 border border-indigo-200 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2">
-                    <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-700 mr-1.5 shrink-0" />
-                    <select
-                      className="bg-transparent text-sm sm:text-base lg:text-lg font-bold text-indigo-950 focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[180px] md:max-w-[220px] truncate"
-                      value={selectedApartment?.id || ''}
-                      onChange={(e) => {
-                        const found = apartments.find((a) => a.id === e.target.value);
-                        if (found) setSelectedApartment(found);
-                      }}
-                    >
-                      {apartments.map((apt) => (
-                        <option key={apt.id} value={apt.id}>
-                          {apt.name} {apt.nickname ? `(${apt.nickname})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              <button
-                onClick={onOpenCreateApartmentModal}
-                className="hidden xl:flex items-center gap-1.5 text-sm sm:text-base font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 rounded-xl transition-colors whitespace-nowrap"
-                title="เพิ่มหอพักใหม่"
-              >
-                <Plus className="w-4 h-4" />
-                <span>เพิ่มหอพัก</span>
-              </button>
-            </div>
-
-            {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center gap-1 lg:gap-2">
-              {navLinks.map((link) => {
-                const Icon = link.icon;
-                const isActive = location.pathname === link.to;
-                return (
-                  <Link
-                    key={link.to}
-                    to={link.to}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-base transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-indigo-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{link.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-
-            {/* User Profile & Logout */}
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <div className="hidden sm:flex flex-col text-right">
-                <span className="text-sm sm:text-base font-bold text-slate-800 flex items-center justify-end gap-1 whitespace-nowrap">
-                  <User className="w-4 h-4 text-slate-400 shrink-0" />
-                  {owner?.name || 'เจ้าของหอพัก'}
-                </span>
-                <span className="text-xs text-slate-500 max-w-[160px] truncate">{owner?.email}</span>
+        {/* Tablet Compact Top Bar (md to < lg, paired with BottomNav) */}
+        <div className="hidden md:flex lg:hidden items-center justify-between gap-3 px-6 h-16">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to="/" className="flex items-center gap-2.5 shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-xs shrink-0">
+                <Building2 className="w-5 h-5" />
               </div>
+              <div className="text-left">
+                <span className="block text-base font-bold text-slate-900 leading-tight whitespace-nowrap">
+                  Apartment System
+                </span>
+                <span className="block text-xs font-medium text-indigo-600 whitespace-nowrap">
+                  ระบบบริหารหอพัก
+                </span>
+              </div>
+            </Link>
 
-              <button
-                onClick={logout}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold text-sm sm:text-base transition-colors shrink-0"
-                title="ออกจากระบบ"
-              >
-                <LogOut className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span className="hidden sm:inline">ออก</span>
-              </button>
+            {apartments.length > 0 && (
+              <div className="flex items-center bg-indigo-50/80 border border-indigo-200 rounded-xl px-3 py-1.5 min-w-0 max-w-[240px]">
+                <Building2 className="w-4 h-4 text-indigo-700 mr-1.5 shrink-0" />
+                <select
+                  className="bg-transparent text-sm font-bold text-indigo-950 focus:outline-none cursor-pointer w-full min-w-0 truncate"
+                  value={selectedApartment?.id || ''}
+                  onChange={(e) => {
+                    const found = apartments.find((a) => a.id === e.target.value);
+                    if (found) setSelectedApartment(found);
+                  }}
+                >
+                  {apartments.map((apt) => (
+                    <option key={apt.id} value={apt.id}>
+                      {apt.name} {apt.nickname ? `(${apt.nickname})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenCreateApartmentModal}
+              className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:bg-indigo-100 bg-indigo-50 px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="เพิ่มหอพักใหม่"
+            >
+              <Plus className="w-4 h-4" />
+              <span>เพิ่มหอพัก</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right">
+              <span className="text-sm font-bold text-slate-800 block leading-tight whitespace-nowrap">
+                {owner?.name || 'เจ้าของหอพัก'}
+              </span>
+              <span className="text-xs text-slate-500 block max-w-[150px] truncate">
+                {owner?.email}
+              </span>
             </div>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold text-sm transition-colors shrink-0 cursor-pointer"
+              title="ออกจากระบบ"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>ออก</span>
+            </button>
           </div>
         </div>
       </header>
+
+      {/* ==================== DESKTOP FIXED LEFT SIDEBAR (>= lg) ==================== */}
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white border-r border-slate-200/90 sticky top-0 h-screen z-30 select-none">
+        {/* Brand Logo */}
+        <div className="px-5 pt-5 pb-4">
+          <Link to="/" className="flex items-center gap-3 group">
+            <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-200/70 group-hover:scale-105 transition-transform shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="block text-base font-extrabold text-slate-900 leading-tight truncate">
+                Apartment System
+              </span>
+              <span className="block text-xs font-medium text-indigo-600 truncate mt-0.5">
+                ระบบบริหารหอพัก
+              </span>
+            </div>
+          </Link>
+        </div>
+
+        {/* Property Switcher Card */}
+        <div className="px-4 pb-4 border-b border-slate-100 space-y-2">
+          {apartments.length > 0 && (
+            <div className="flex items-center bg-indigo-50/75 hover:bg-indigo-50 border border-indigo-200/90 rounded-xl px-3 py-2.5 transition-colors">
+              <Building2 className="w-4 h-4 text-indigo-600 mr-2 shrink-0" />
+              <select
+                aria-label="เลือกหอพัก"
+                className="bg-transparent text-sm font-bold text-indigo-950 focus:outline-none cursor-pointer w-full min-w-0 truncate"
+                value={selectedApartment?.id || ''}
+                onChange={(e) => {
+                  const found = apartments.find((a) => a.id === e.target.value);
+                  if (found) setSelectedApartment(found);
+                }}
+              >
+                {apartments.map((apt) => (
+                  <option key={apt.id} value={apt.id}>
+                    {apt.name} {apt.nickname ? `(${apt.nickname})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenCreateApartmentModal}
+            className="w-full flex items-center justify-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50/80 py-2 px-3 rounded-xl transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>เพิ่มหอพักใหม่</span>
+          </button>
+        </div>
+
+        {/* Vertical Navigation Links */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
+          {navLinks.map((link) => {
+            const Icon = link.icon;
+            const isActive = location.pathname === link.to;
+            return (
+              <Link
+                key={link.to}
+                to={link.to}
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[15px] transition-all ${
+                  isActive
+                    ? 'bg-indigo-600 text-white font-bold shadow-sm shadow-indigo-200'
+                    : 'text-slate-600 font-semibold hover:text-indigo-700 hover:bg-slate-50'
+                }`}
+              >
+                <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                <span className="truncate">{link.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Pinned User Profile & Logout */}
+        <div className="p-4 border-t border-slate-100 bg-slate-50/60 space-y-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-extrabold text-sm flex items-center justify-center shrink-0 border border-indigo-200/80">
+              {ownerInitial || <User className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold text-slate-900 truncate leading-tight">
+                {owner?.name || 'เจ้าของหอพัก'}
+              </div>
+              <div className="text-xs text-slate-500 truncate mt-0.5">
+                {owner?.email}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-sm border border-rose-200/70 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>ออกจากระบบ</span>
+          </button>
+        </div>
+      </aside>
 
       {/* Mobile Apartment Switcher Bottom Sheet */}
       <Modal

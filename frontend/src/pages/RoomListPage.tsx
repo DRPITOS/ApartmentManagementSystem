@@ -25,6 +25,7 @@ export const RoomListPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [desktopFloorFilter, setDesktopFloorFilter] = useState<'ALL' | number>('ALL');
 
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -287,6 +288,23 @@ export const RoomListPage: React.FC = () => {
   const vacantCount = rooms.filter((r) => r.status === 'VACANT').length;
   const maintenanceCount = rooms.filter((r) => r.status === 'MAINTENANCE').length;
 
+  const allAvailableFloors = Array.from(
+    new Set(rooms.map((r) => r.floor || 1)),
+  ).sort((a, b) => a - b);
+
+  const desktopFilteredRooms = filteredRooms.filter((r) =>
+    desktopFloorFilter === 'ALL' ? true : (r.floor || 1) === desktopFloorFilter,
+  );
+  const desktopRoomsByFloorMap = desktopFilteredRooms.reduce<Record<number, Room[]>>((acc, room) => {
+    const fl = room.floor || 1;
+    if (!acc[fl]) acc[fl] = [];
+    acc[fl].push(room);
+    return acc;
+  }, {});
+  const desktopSortedFloors = Object.keys(desktopRoomsByFloorMap)
+    .map(Number)
+    .sort((a, b) => a - b);
+
   return (
     <div className="space-y-6">
       {/* ==================== MOBILE VIEW (< md) ==================== */}
@@ -506,199 +524,285 @@ export const RoomListPage: React.FC = () => {
         )}
       </div>
 
-      {/* ==================== DESKTOP VIEW (>= md) — Preserved Unchanged ==================== */}
-      <div className="hidden md:block space-y-6">
-      {/* Header */}
-      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              จัดการห้องพัก
-            </h2>
-            <span className="bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full text-base font-bold">
-              {rooms.length} ห้อง
-            </span>
+      {/* ==================== DESKTOP VIEW (>= md) ==================== */}
+      <div className="hidden md:block space-y-5">
+        {/* Clean Page Header Row */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl xl:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+                จัดการห้องพัก
+              </h1>
+              <span className="bg-indigo-100 text-indigo-700 px-3 py-0.5 rounded-full text-sm font-bold">
+                {rooms.length} ห้อง
+              </span>
+            </div>
+            <p className="text-sm text-slate-500 mt-1">
+              <strong className="text-slate-700">{selectedApartment.name}</strong>
+              {selectedApartment.nickname ? ` (${selectedApartment.nickname})` : ''} — กำหนดค่าเช่า ข้อมูลผู้เช่า และอัตราเฉพาะห้อง
+            </p>
           </div>
-          <p className="text-base text-slate-600 mt-1">
-            หอพัก: <strong>{selectedApartment.name}</strong>
-            {selectedApartment.nickname ? ` (${selectedApartment.nickname})` : ''} — กำหนดราคาค่าเช่าและเลขมิเตอร์ตั้งต้นแต่ละห้องได้อิสระ
-          </p>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenBatchModal}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 font-bold text-sm shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-indigo-600" />
+              <span>สร้างห้องเป็นชุด</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm shadow-indigo-200/80 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>เพิ่มห้องพักใหม่</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          <button
-            onClick={handleOpenBatchModal}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-base transition-colors"
-          >
-            <Layers className="w-5 h-5 text-indigo-600" />
-            <span>สร้างห้องเป็นชุด</span>
-          </button>
-          <button
-            onClick={handleOpenAddModal}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shadow-sm transition-colors"
-          >
-            <Plus className="w-5 h-5" />
-            <span>เพิ่มห้องพักใหม่</span>
-          </button>
+        {/* Unified Search + Status Pills + Floor Pills Toolbar */}
+        <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          {/* Search */}
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="ค้นหาเลขห้อง หรือชื่อผู้เช่า..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all"
+            />
+          </div>
+
+          {/* Status & Floor Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Status Filter Pills */}
+            <div className="inline-flex items-center gap-1.5">
+              {[
+                { key: 'ALL', label: `ทั้งหมด (${rooms.length})` },
+                { key: 'OCCUPIED', label: `มีผู้เช่า (${occupiedCount})` },
+                { key: 'VACANT', label: `ห้องว่าง (${vacantCount})` },
+                ...(maintenanceCount > 0
+                  ? [{ key: 'MAINTENANCE', label: `ซ่อมบำรุง (${maintenanceCount})` }]
+                  : []),
+              ].map((tab) => {
+                const active = statusFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Floor Filter Pills */}
+            {allAvailableFloors.length > 1 && (
+              <>
+                <span className="h-5 w-px bg-slate-200 mx-0.5 hidden xl:inline-block" />
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDesktopFloorFilter('ALL')}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                      desktopFloorFilter === 'ALL'
+                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                        : 'text-slate-600 hover:bg-slate-100 border border-transparent'
+                    }`}
+                  >
+                    ทุกชั้น
+                  </button>
+                  {allAvailableFloors.map((floor) => {
+                    const active = desktopFloorFilter === floor;
+                    return (
+                      <button
+                        key={floor}
+                        type="button"
+                        onClick={() => setDesktopFloorFilter(floor)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                            : 'text-slate-600 hover:bg-slate-100 border border-transparent'
+                        }`}
+                      >
+                        ชั้น {floor}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Filter / Search Bar */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-5 h-5 absolute left-3.5 top-3.5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="ค้นหาเลขห้อง หรือชื่อผู้เช่า..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base font-medium focus:outline-none focus:ring-2 focus:ring-indigo-100 transition-all"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span className="text-base font-semibold text-slate-600">สถานะ:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-base font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-          >
-            <option value="ALL">ทุกสถานะ ({rooms.length})</option>
-            <option value="OCCUPIED">มีผู้เช่า ({rooms.filter((r) => r.status === 'OCCUPIED').length})</option>
-            <option value="VACANT">ห้องว่าง ({rooms.filter((r) => r.status === 'VACANT').length})</option>
-            <option value="MAINTENANCE">ซ่อมบำรุง ({rooms.filter((r) => r.status === 'MAINTENANCE').length})</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Rooms Grid */}
-      {isLoading ? (
-        <RoomGridSkeleton />
-      ) : filteredRooms.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          {filteredRooms.map((room) => {
-            const isOccupied = room.status === 'OCCUPIED';
-            const isVacant = room.status === 'VACANT';
-
-            return (
-              <div
-                key={room.id}
-                className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-700 font-extrabold text-xl flex items-center justify-center">
-                        {room.roomNumber}
-                      </div>
-                      <div>
-                        <h4 className="text-xl sm:text-2xl font-bold text-slate-900">
-                          ห้อง {room.roomNumber}
-                        </h4>
-                        <span className="text-sm font-medium text-slate-500">
-                          ชั้น {room.floor || 1}
-                        </span>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`px-3 py-1 rounded-full text-sm font-bold ${
-                        isOccupied
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : isVacant
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {isOccupied ? 'มีผู้เช่า' : isVacant ? 'ห้องว่าง' : 'ซ่อมบำรุง'}
-                    </span>
+        {/* Floor-Grouped Balanced 3-Column Rooms Grid */}
+        {isLoading ? (
+          <RoomGridSkeleton />
+        ) : desktopSortedFloors.length > 0 ? (
+          <div className="space-y-6">
+            {desktopSortedFloors.map((floor) => {
+              const floorRooms = desktopRoomsByFloorMap[floor];
+              return (
+                <div key={floor} className="space-y-3">
+                  <div className="flex items-center gap-2 px-1">
+                    <Layers className="w-4 h-4 text-slate-400" />
+                    <h2 className="text-sm font-extrabold text-slate-700">
+                      ชั้น {floor} • {floorRooms.length} ห้อง
+                    </h2>
                   </div>
 
-                  {/* Base Rent & Utility Rates */}
-                  <div className="my-4 p-3.5 rounded-2xl bg-slate-50 space-y-1.5 text-base">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-600 font-medium">ราคาค่าเช่าห้อง:</span>
-                      <strong className="text-xl font-black text-indigo-700">
-                        ฿{room.basePrice.toLocaleString('th-TH')}
-                      </strong>
-                    </div>
+                  <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
+                    {floorRooms.map((room) => {
+                      const isOccupied = room.status === 'OCCUPIED';
+                      const isVacant = room.status === 'VACANT';
 
-                    {/* Initial recorded meter numbers */}
-                    <div className="flex items-center justify-between text-sm text-slate-500 pt-1 border-t border-slate-200/60">
-                      <span>เลขมิเตอร์ตั้งต้น:</span>
-                      <span className="font-semibold text-slate-700">
-                        ⚡ {room.initialElectricity ?? 0} | 💧 {room.initialWater ?? 0}
-                      </span>
-                    </div>
+                      return (
+                        <div
+                          key={room.id}
+                          className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-indigo-200/90 transition-all flex flex-col justify-between"
+                        >
+                          <div>
+                            {/* Top Row: Room Badge + Title + Status Pill */}
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div
+                                  className={`px-2.5 h-8 min-w-[44px] rounded-xl font-extrabold text-sm flex items-center justify-center shrink-0 ${
+                                    isOccupied
+                                      ? 'bg-indigo-600 text-white shadow-2xs'
+                                      : isVacant
+                                      ? 'bg-slate-200 text-slate-600'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {room.roomNumber}
+                                </div>
+                                <h3 className="text-base font-extrabold text-slate-900 truncate">
+                                  ห้อง {room.roomNumber}
+                                </h3>
+                              </div>
 
-                    {room.customElectricityRate && (
-                      <div className="flex items-center justify-between text-sm text-amber-800">
-                        <span className="flex items-center gap-1">
-                          <Zap className="w-3.5 h-3.5" /> ค่าไฟเฉพาะห้อง:
-                        </span>
-                        <strong>{room.customElectricityRate} บ./หน่วย</strong>
-                      </div>
-                    )}
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap border ${
+                                  isOccupied
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : isVacant
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                                }`}
+                              >
+                                {isOccupied ? 'มีผู้เช่า' : isVacant ? 'ห้องว่าง' : 'ซ่อมบำรุง'}
+                              </span>
+                            </div>
 
-                    {room.customWaterRate && (
-                      <div className="flex items-center justify-between text-sm text-sky-800">
-                        <span className="flex items-center gap-1">
-                          <Droplets className="w-3.5 h-3.5" /> ค่าน้ำเฉพาะห้อง:
-                        </span>
-                        <strong>{room.customWaterRate} บ./หน่วย</strong>
-                      </div>
-                    )}
-                  </div>
+                            {/* Tenant Info (Fixed min-height so cards stay evenly aligned) */}
+                            <div className="min-h-[42px] mb-3.5 space-y-0.5">
+                              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 truncate">
+                                <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="truncate">
+                                  {room.tenantName ? (
+                                    room.tenantName
+                                  ) : (
+                                    <span className="text-slate-400 font-normal">ยังไม่มีผู้เช่า</span>
+                                  )}
+                                </span>
+                              </div>
+                              {room.tenantPhone && (
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 pl-5">
+                                  <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span>{room.tenantPhone}</span>
+                                </div>
+                              )}
+                            </div>
 
-                  {/* Tenant Info */}
-                  <div className="space-y-1 text-base text-slate-700 mb-4">
-                    <div className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-slate-400" />
-                      <span>{room.tenantName ? room.tenantName : <em className="text-slate-400">ไม่ระบุชื่อผู้เช่า</em>}</span>
-                    </div>
-                    {room.tenantPhone && (
-                      <div className="flex items-center gap-2 text-sm text-slate-500">
-                        <Phone className="w-4 h-4 text-slate-400" />
-                        <span>{room.tenantPhone}</span>
-                      </div>
-                    )}
+                            {/* Rent & Initial Meter / Custom Rate Box */}
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 text-sm">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="text-xs font-semibold text-slate-500">ค่าเช่าห้อง</span>
+                                <strong className="text-base font-black text-slate-900 tabular-nums">
+                                  ฿{room.basePrice.toLocaleString('th-TH')}
+                                  <span className="text-xs font-semibold text-slate-500">/ด.</span>
+                                </strong>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 text-xs text-slate-500 pt-1 border-t border-slate-200/70">
+                                <span>มิเตอร์ตั้งต้น</span>
+                                <span className="font-bold text-slate-700 tabular-nums">
+                                  ⚡ {room.initialElectricity ?? 0} • 💧 {room.initialWater ?? 0}
+                                </span>
+                              </div>
+
+                              {(room.customElectricityRate || room.customWaterRate) && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                  {room.customElectricityRate && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                                      <Zap className="w-3 h-3 text-amber-600" />
+                                      {room.customElectricityRate} บ./น. (เฉพาะห้อง)
+                                    </span>
+                                  )}
+                                  {room.customWaterRate && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-bold">
+                                      <Droplets className="w-3 h-3 text-sky-600" />
+                                      {room.customWaterRate} บ./น. (เฉพาะห้อง)
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Card Footer Actions */}
+                          <div className="pt-3 mt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(room)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                              <span>แก้ไข</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRoom(room.id, room.roomNumber)}
+                              className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                              title="ลบห้องพัก"
+                              aria-label={`ลบห้อง ${room.roomNumber}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-
-                {/* Actions */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                  <button
-                    onClick={() => handleOpenEditModal(room)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-base font-semibold transition-colors"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                    <span>แก้ไข</span>
-                  </button>
-                  <button
-                    onClick={() => handleDeleteRoom(room.id, room.roomNumber)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                    title="ลบห้องพัก"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="bg-white rounded-3xl p-12 text-center border border-slate-200">
-          <DoorClosed className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-xl text-slate-600">ไม่พบห้องพักที่ค้นหา</p>
-          <button
-            onClick={handleOpenAddModal}
-            className="mt-4 inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-indigo-600 text-white font-bold text-base hover:bg-indigo-700"
-          >
-            <Plus className="w-5 h-5" />
-            <span>เพิ่มห้องพักแรก</span>
-          </button>
-        </div>
-      )}
+              );
+            })}
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/90">
+            <DoorClosed className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            <p className="text-base font-semibold text-slate-600">ไม่พบห้องพักที่ค้นหา</p>
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>เพิ่มห้องพักแรก</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Add / Edit Room Modal */}

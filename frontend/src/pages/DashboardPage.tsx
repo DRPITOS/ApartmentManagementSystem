@@ -17,10 +17,11 @@ import {
   AlertTriangle,
   Receipt,
   Check,
+  Search,
 } from 'lucide-react';
 import { useApartment } from '../contexts/ApartmentContext.js';
 import api from '../services/api.js';
-import type { ApartmentMonthlyReport, MeterReading } from '../types/index.js';
+import type { ApartmentMonthlyReport, MeterReading } from '../types';
 import { BillModal } from '../components/BillModal.js';
 import { DashboardSkeleton } from '../components/Skeleton.js';
 
@@ -39,11 +40,33 @@ const THAI_SHORT_MONTHS = [
   'ธ.ค.',
 ];
 
+const THAI_FULL_MONTHS = [
+  'มกราคม',
+  'กุมภาพันธ์',
+  'มีนาคม',
+  'เมษายน',
+  'พฤษภาคม',
+  'มิถุนายน',
+  'กรกฎาคม',
+  'สิงหาคม',
+  'กันยายน',
+  'ตุลาคม',
+  'พฤศจิกายน',
+  'ธันวาคม',
+];
+
 const formatThaiShortMonth = (monthStr: string): string => {
   if (!/^\d{4}-\d{2}$/.test(monthStr)) return monthStr;
   const [y, m] = monthStr.split('-');
   const idx = parseInt(m, 10) - 1;
   return `${THAI_SHORT_MONTHS[idx] || m} ${parseInt(y, 10) + 543}`;
+};
+
+const formatThaiFullMonth = (monthStr: string): string => {
+  if (!/^\d{4}-\d{2}$/.test(monthStr)) return monthStr;
+  const [y, m] = monthStr.split('-');
+  const idx = parseInt(m, 10) - 1;
+  return `${THAI_FULL_MONTHS[idx] || m} ${parseInt(y, 10) + 543}`;
 };
 
 const stepBillingMonth = (monthStr: string, delta: number): string => {
@@ -65,6 +88,8 @@ export const DashboardPage: React.FC = () => {
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
   const [updatingReadingId, setUpdatingReadingId] = useState<string | null>(null);
   const [mobileStatusFilter, setMobileStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID' | 'UNRECORDED'>('ALL');
+  const [desktopStatusFilter, setDesktopStatusFilter] = useState<'ALL' | 'UNPAID' | 'PAID' | 'UNRECORDED'>('ALL');
+  const [desktopSearch, setDesktopSearch] = useState('');
 
   const fetchMonthlyData = async () => {
     if (!selectedApartment) return;
@@ -156,6 +181,28 @@ export const DashboardPage: React.FC = () => {
     if (mobileStatusFilter === 'UNRECORDED') return reading === null;
     return true;
   });
+
+  const desktopFilteredItems = allItems.filter(({ room, reading }) => {
+    const q = desktopSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      room.roomNumber.toLowerCase().includes(q) ||
+      (room.tenantName && room.tenantName.toLowerCase().includes(q));
+    if (!matchesSearch) return false;
+
+    if (desktopStatusFilter === 'ALL') return true;
+    if (desktopStatusFilter === 'PAID') return reading?.status === 'PAID';
+    if (desktopStatusFilter === 'UNPAID') {
+      return reading !== null && reading.status !== 'PAID';
+    }
+    if (desktopStatusFilter === 'UNRECORDED') return reading === null;
+    return true;
+  });
+
+  const unpaidPercent = Math.min(
+    Math.max(0, 100 - paidPercent - partialPercent),
+    (unpaidCount / progressDenominator) * 100,
+  );
 
   return (
     <div className="space-y-6">
@@ -477,7 +524,7 @@ export const DashboardPage: React.FC = () => {
                         type="button"
                         onClick={() => handleToggleStatus(reading.id, reading.status)}
                         disabled={updatingReadingId === reading.id}
-                        className={`min-h-[42px] rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer border ${
+                        className={`min-h-10.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer border ${
                           updatingReadingId === reading.id
                             ? 'bg-slate-100 text-slate-600 border-slate-200'
                             : isPaid
@@ -496,7 +543,7 @@ export const DashboardPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenBill(reading, room)}
-                        className="min-h-[42px] rounded-xl bg-indigo-50 active:bg-indigo-100 border border-indigo-200/80 text-indigo-700 font-bold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="min-h-10.5 rounded-xl bg-indigo-50 active:bg-indigo-100 border border-indigo-200/80 text-indigo-700 font-bold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Receipt className="w-4 h-4" />
                         <span>ดูบิล</span>
@@ -505,7 +552,7 @@ export const DashboardPage: React.FC = () => {
                   ) : (
                     <Link
                       to={`/meters?month=${selectedMonth}`}
-                      className="min-h-[42px] w-full rounded-xl bg-indigo-50 active:bg-indigo-100 border border-indigo-200/80 text-indigo-700 font-bold text-sm flex items-center justify-center gap-1.5 transition-colors"
+                      className="min-h-10.5 w-full rounded-xl bg-indigo-50 active:bg-indigo-100 border border-indigo-200/80 text-indigo-700 font-bold text-sm flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Zap className="w-4 h-4" />
                       <span>จดมิเตอร์ห้อง {room.roomNumber}</span>
@@ -532,580 +579,499 @@ export const DashboardPage: React.FC = () => {
         )}
       </div>
 
-      {/* ==================== DESKTOP VIEW (>= md) — Preserved Unchanged ==================== */}
-      <div className="hidden md:block space-y-6">
-      {/* Apartment Header Banner */}
-      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {selectedApartment.name}
-            </h2>
-            {selectedApartment.nickname && (
-              <span className="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full text-base font-bold">
-                {selectedApartment.nickname}
-              </span>
-            )}
+      {/* ==================== DESKTOP VIEW (>= md) ==================== */}
+      <div className="hidden md:block space-y-5">
+        {/* Clean Top Header Row (Fixes Month Input Overlap & Removes Heavy Stacked Banner) */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+              <h1 className="text-2xl xl:text-3xl font-black text-slate-900 tracking-tight leading-tight truncate">
+                {selectedApartment.name}
+              </h1>
+              {selectedApartment.nickname && (
+                <span className="bg-indigo-100 text-indigo-700 px-3 py-0.5 rounded-full text-sm font-bold shrink-0">
+                  {selectedApartment.nickname}
+                </span>
+              )}
+            </div>
+
+            {/* Right Controls: Non-Overlapping Month Stepper Pill + Refresh + Quick Meter CTA */}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-xl p-1 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMonth((m) => stepBillingMonth(m, -1))}
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="เดือนก่อนหน้า"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <label className="relative inline-flex items-center justify-center gap-1.5 px-3 min-w-36 h-8 text-sm font-bold text-slate-900 whitespace-nowrap cursor-pointer hover:text-indigo-700 transition-colors">
+                  <Calendar className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>{formatThaiFullMonth(selectedMonth)}</span>
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+                    className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                    aria-label="เลือกรอบบิล"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMonth((m) => stepBillingMonth(m, 1))}
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="เดือนถัดไป"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={fetchMonthlyData}
+                className="w-10 h-10 rounded-xl bg-white border border-slate-200/90 hover:border-indigo-300 text-slate-600 hover:text-indigo-600 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+                title="รีเฟรชข้อมูล"
+                aria-label="รีเฟรชข้อมูล"
+              >
+                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              </button>
+
+              <Link
+                to={`/meters?month=${selectedMonth}`}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm shadow-indigo-200/80 transition-all whitespace-nowrap shrink-0"
+              >
+                <Zap className="w-4 h-4 text-amber-300" />
+                <span>จดมิเตอร์รอบนี้</span>
+                {unrecordedCount > 0 && (
+                  <span className="bg-amber-400 text-slate-950 text-xs font-extrabold px-1.5 py-0.5 rounded-md leading-none">
+                    {unrecordedCount}
+                  </span>
+                )}
+              </Link>
+            </div>
           </div>
-          <p className="text-base text-slate-500 mt-1">
-            {selectedApartment.address || 'ไม่ได้ระบุที่อยู่'}
-          </p>
-          {/* Active rates badges */}
-          <div className="flex flex-wrap items-center gap-2.5 mt-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 text-amber-800 text-sm sm:text-base font-semibold border border-amber-200">
-              <Zap className="w-4 h-4 text-amber-600" /> ค่าไฟ: {selectedApartment.defaultElectricityRate} บ./หน่วย
+
+          {/* Compact Active Rates Ribbon */}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-amber-800 border border-amber-200/90 shadow-2xs">
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              {selectedApartment.defaultElectricityRate} บ./น.
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-50 text-sky-800 text-sm sm:text-base font-semibold border border-sky-200">
-              <Droplets className="w-4 h-4 text-sky-600" />
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-sky-800 border border-sky-200/90 shadow-2xs">
+              <Droplets className="w-3.5 h-3.5 text-sky-500" />
               {selectedApartment.waterBillingType === 'FLAT_RATE'
-                ? `ค่าน้ำเหมา: ${selectedApartment.flatWaterRate} บ./เดือน`
-                : `ค่าน้ำ: ${selectedApartment.defaultWaterRate} บ./หน่วย`}
+                ? `เหมา ${selectedApartment.flatWaterRate} บ./ด.`
+                : `${selectedApartment.defaultWaterRate} บ./น.`}
             </span>
             {selectedApartment.commonFee ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 text-slate-700 text-sm sm:text-base font-medium">
-                ส่วนกลาง: {selectedApartment.commonFee} บ.
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-slate-700 border border-slate-200/90 shadow-2xs">
+                ส่วนกลาง {selectedApartment.commonFee} บ.
               </span>
             ) : null}
             {selectedApartment.trashFee ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-800 text-sm sm:text-base font-medium border border-emerald-200">
-                ค่าขยะ: {selectedApartment.trashFee} บ.
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-emerald-800 border border-emerald-200/90 shadow-2xs">
+                ขยะ {selectedApartment.trashFee} บ.
               </span>
             ) : null}
             {selectedApartment.promptPayNumber && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-50 text-indigo-700 text-sm sm:text-base font-bold border border-indigo-200">
-                <QrCode className="w-4 h-4 text-indigo-600" /> พร้อมเพย์: {selectedApartment.promptPayNumber}
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-indigo-700 border border-indigo-200/90 shadow-2xs">
+                <QrCode className="w-3.5 h-3.5 text-indigo-600" />
+                พร้อมเพย์: {selectedApartment.promptPayNumber}
               </span>
             )}
           </div>
         </div>
 
-        {/* Month Selector */}
-        <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 bg-slate-50 p-2 sm:p-2.5 rounded-2xl border border-slate-200">
-          <div className="flex items-center gap-1.5">
-            <Calendar className="w-5 h-5 text-indigo-600 ml-1 shrink-0" />
-            <span className="text-base font-bold text-slate-700 shrink-0">รอบบิล:</span>
-          </div>
-          <input
-            type="month"
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
-            className="flex-1 sm:flex-none min-w-0 max-w-[170px] sm:max-w-none bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-          />
-          <button
-            onClick={fetchMonthlyData}
-            className="p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-white transition-colors shrink-0"
-            title="รีเฟรชข้อมูล"
-          >
-            <RefreshCw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
-        {/* Total Revenue */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-base sm:text-lg font-semibold text-slate-600">ยอดรวมประจำเดือน</span>
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <DollarSign className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900">
-            ฿{(report?.totalRevenue || 0).toLocaleString('th-TH', { minimumFractionDigits: 0 })}
-          </div>
-          <p className="text-sm text-slate-500 mt-1">ค่าเช่า + ค่าน้ำ + ค่าไฟ + ค่าบริการ</p>
-        </div>
-
-        {/* Electricity Consumption */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-base sm:text-lg font-semibold text-slate-600">ไฟฟ้ารวม</span>
-            <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Zap className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-700">
-            {(report?.totalElectricityUnits || 0).toLocaleString('th-TH')} <span className="text-lg font-bold text-slate-600">หน่วย</span>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">คิดเป็นค่าไฟรวมทุกห้อง</p>
-        </div>
-
-        {/* Water Consumption */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-base sm:text-lg font-semibold text-slate-600">น้ำประปารวม</span>
-            <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center">
-              <Droplets className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-sky-700">
-            {(report?.totalWaterUnits || 0).toLocaleString('th-TH')} <span className="text-lg font-bold text-slate-600">หน่วย</span>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">คิดเป็นค่าน้ำรวมทุกห้อง</p>
-        </div>
-
-        {/* Paid / Unpaid Status */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-base sm:text-lg font-semibold text-slate-600">สถานะการชำระ</span>
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-emerald-600">
-              {report?.paidCount || 0}
-            </span>
-            {(report?.partiallyPaidCount ?? 0) > 0 && (
-              <span className="text-xs sm:text-sm font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
-                {report?.partiallyPaidCount} ชำระบางส่วน
-              </span>
-            )}
-            <span className="text-base font-medium text-slate-400">/</span>
-            <span className="text-xl sm:text-2xl font-bold text-amber-600">
-              {report?.unpaidCount || 0} ยังไม่จ่าย
-            </span>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            จดมิเตอร์แล้ว {report?.recordedRooms || 0} จาก {report?.totalRooms || 0} ห้อง
-          </p>
-        </div>
-      </div>
-
-      {/* Quick Meter Action Callout */}
-      <div className="bg-linear-to-r from-indigo-900 to-indigo-700 text-white rounded-3xl p-5 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg shadow-indigo-200/50">
-        <div>
-          <h3 className="text-xl sm:text-2xl font-black">
-            📝 บันทึกมิเตอร์ประจำเดือน {selectedMonth}
-          </h3>
-          <p className="text-base sm:text-lg text-indigo-100 mt-1">
-            เหลืออีก {report?.unrecordedRooms || 0} ห้องที่ยังไม่ได้จดมิเตอร์น้ำไฟรอบนี้
-          </p>
-        </div>
-        <Link
-          to={`/meters?month=${selectedMonth}`}
-          className="w-full sm:w-auto px-7 py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-lg flex items-center justify-center gap-2 shadow-md transition-all hover:scale-102"
-        >
-          <Zap className="w-6 h-6 text-slate-950" />
-          <span>เปิดหน้าจดมิเตอร์ทันที</span>
-          <ChevronRight className="w-5 h-5" />
-        </Link>
-      </div>
-
-      {/* Past Month Leftover Warning Alert Banner */}
-      {pastLeftoverRooms.length > 0 && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-amber-950 shadow-xs">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-200/90 flex items-center justify-center shrink-0 text-amber-800 shadow-2xs">
-              <AlertTriangle className="w-6 h-6 text-amber-700" />
-            </div>
-            <div>
-              <div className="font-extrabold text-base sm:text-lg text-amber-950 flex items-center gap-2">
-                <span>⚠️ แจ้งเตือน: มีห้องพักที่มียอดค้างชำระจากเดือนที่แล้ว ({pastLeftoverRooms.length} ห้อง)</span>
+        {/* 4-Column KPI Row */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Total Revenue */}
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-sm font-semibold text-slate-500">ยอดรวมประจำเดือน</span>
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <DollarSign className="w-5 h-5" />
               </div>
-              <p className="text-xs sm:text-sm text-amber-800 mt-0.5">
-                มียอดค้างชำระสะสมรวมทั้งสิ้น <strong className="text-red-600 font-bold font-mono">฿{totalPastLeftoverAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</strong> บาท (ดูรายละเอียดและออกบิลที่แต่ละห้องด้านล่าง ยอดนี้จะไม่แสดงบนใบเสร็จเดือนใหม่)
+            </div>
+            <div className="text-2xl xl:text-[28px] font-black text-slate-900 tracking-tight tabular-nums leading-tight">
+              ฿{(report?.totalRevenue || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+            </div>
+            <p className="text-xs text-slate-500 mt-1.5">ค่าเช่า + น้ำ + ไฟ + บริการ</p>
+          </div>
+
+          {/* Electricity Consumption */}
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-sm font-semibold text-slate-500">ไฟฟ้ารวม</span>
+              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <Zap className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-2xl xl:text-[28px] font-black text-slate-900 tracking-tight tabular-nums leading-tight">
+              {(report?.totalElectricityUnits || 0).toLocaleString('th-TH')}{' '}
+              <span className="text-base font-bold text-slate-500">หน่วย</span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1.5">รวมทุกห้องที่จดแล้ว</p>
+          </div>
+
+          {/* Water Consumption */}
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-sm font-semibold text-slate-500">น้ำประปารวม</span>
+              <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                <Droplets className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-2xl xl:text-[28px] font-black text-slate-900 tracking-tight tabular-nums leading-tight">
+              {(report?.totalWaterUnits || 0).toLocaleString('th-TH')}{' '}
+              <span className="text-base font-bold text-slate-500">หน่วย</span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1.5">รวมทุกห้องที่จดแล้ว</p>
+          </div>
+
+          {/* Paid / Unpaid Status with Progress Bar */}
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-sm font-semibold text-slate-500">สถานะการชำระ</span>
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl xl:text-[28px] font-black text-slate-900 tabular-nums leading-tight">
+                {paidCount} / {totalRoomsCount}
+              </span>
+              <span className="text-sm font-bold text-slate-500">ห้อง</span>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                {paidPercent > 0 && (
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-300"
+                    style={{ width: `${paidPercent}%` }}
+                  />
+                )}
+                {partialPercent > 0 && (
+                  <div
+                    className="h-full bg-sky-400 transition-all duration-300"
+                    style={{ width: `${partialPercent}%` }}
+                  />
+                )}
+                {unpaidPercent > 0 && (
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-300"
+                    style={{ width: `${unpaidPercent}%` }}
+                  />
+                )}
+              </div>
+              <p className="text-xs font-medium text-slate-500 truncate">
+                รอชำระ <strong className="text-amber-700">{unpaidCount}</strong>
+                {partialCount > 0 ? (
+                  <>
+                    {' '}• บางส่วน <strong className="text-sky-700">{partialCount}</strong>
+                  </>
+                ) : null}{' '}
+                • จดแล้ว {report?.recordedRooms || 0}/{totalRoomsCount}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-            <span className="text-xs sm:text-sm font-bold bg-white text-amber-900 border border-amber-300 px-3.5 py-1.5 rounded-xl shadow-2xs">
+        </div>
+
+        {/* Compact Inline Past Month Leftover Warning Strip */}
+        {pastLeftoverRooms.length > 0 && (
+          <div className="bg-amber-50/90 border border-amber-300 rounded-2xl px-4 py-3 flex items-center justify-between gap-4 text-amber-950 shadow-2xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+              <p className="text-sm text-amber-950 truncate">
+                <strong className="font-extrabold">แจ้งเตือน:</strong> มีห้องพักค้างชำระจากเดือนที่แล้ว{' '}
+                <strong>{pastLeftoverRooms.length} ห้อง</strong> — ยอดค้างสะสม{' '}
+                <strong className="text-rose-600 font-extrabold tabular-nums">
+                  ฿{totalPastLeftoverAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                </strong>{' '}
+                <span className="text-amber-800">(ไม่แสดงบนใบเสร็จเดือนใหม่)</span>
+              </p>
+            </div>
+            <span className="text-xs font-bold bg-white text-amber-900 border border-amber-300 px-3 py-1 rounded-lg shrink-0 whitespace-nowrap">
               ค้างชำระ {pastLeftoverRooms.length} ห้อง
             </span>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Room Table / Cards */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-5 sm:p-7 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-lg sm:text-2xl font-bold text-slate-900">
-              รายการห้องพักประจำรอบบิล ({report?.items?.length || 0} ห้อง)
-            </h3>
-            <p className="text-base text-slate-500">
-              แสดงสถานะค่าเช่า ค่าน้ำ ค่าไฟ ค่าบริการ และยอดรวมที่ต้องชำระ
-            </p>
-          </div>
-          <Link
-            to="/rooms"
-            className="text-base font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 self-start sm:self-auto"
-          >
-            <span>จัดการห้องพักทั้งหมด</span>
-            <ChevronRight className="w-5 h-5" />
-          </Link>
-        </div>
-
-        {report?.items && report.items.length > 0 ? (
-          <>
-            {/* Mobile View: Stacked on new lines (< md screens) */}
-            <div className="block md:hidden divide-y divide-slate-150">
-              {report.items.map(({ room, reading }) => {
-                const isRecorded = reading !== null;
-                const isPaid = reading?.status === 'PAID';
-                const isPartiallyPaid = reading?.status === 'PARTIALLY_PAID';
-
-                return (
-                  <div key={room.id} className="p-4 space-y-3 hover:bg-slate-50/70 transition-colors">
-                    {/* Top Row: Room & Tenant on left, Status & Bill Button on right */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-extrabold text-slate-900 text-lg flex items-center gap-1.5">
-                          <span>ห้อง {room.roomNumber}</span>
-                          {room.floor && (
-                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                              ชั้น {room.floor}
-                            </span>
-                          )}
-                        </div>
-                        {room.tenantName && (
-                          <div className="text-xs text-slate-500 mt-0.5">
-                            ผู้เช่า: <span className="font-medium text-slate-700">{room.tenantName}</span>
-                          </div>
-                        )}
-                        {((reading?.previousLeftover?.totalLeftoverAmount ?? 0) > 0 || (room.previousLeftover?.totalLeftoverAmount ?? 0) > 0) && (
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold mt-1">
-                            <AlertTriangle className="w-3 h-3 text-amber-700 shrink-0" />
-                            <span>ค้างเดือนก่อน: ฿{(reading?.previousLeftover?.totalLeftoverAmount || room.previousLeftover?.totalLeftoverAmount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {/* Payment Status */}
-                        {isRecorded ? (
-                          <div className="flex flex-col items-end gap-1">
-                            <button
-                              onClick={() => handleToggleStatus(reading.id, reading.status)}
-                              disabled={updatingReadingId === reading.id}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer border ${
-                                updatingReadingId === reading.id
-                                  ? 'bg-slate-100 text-slate-700 border-slate-300'
-                                  : isPaid
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                  : isPartiallyPaid
-                                  ? 'bg-sky-100 text-sky-800 border-sky-300'
-                                  : 'bg-amber-100 text-amber-800 border-amber-300'
-                              }`}
-                              title="คลิกเพื่อสลับสถานะ หรือคลิกดูบิลเพื่อระบุยอดชำระ/ธนาคาร"
-                            >
-                              {updatingReadingId === reading.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
-                              ) : isPaid ? (
-                                <>
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                  <span>ชำระแล้ว</span>
-                                </>
-                              ) : isPartiallyPaid ? (
-                                <>
-                                  <Banknote className="w-3.5 h-3.5 text-sky-600" />
-                                  <span>จ่ายบางส่วน</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                  <span>รอชำระ</span>
-                                </>
-                              )}
-                            </button>
-                            {isPartiallyPaid && (
-                              <span className="text-[10px] text-sky-900 font-bold">
-                                จ่าย ฿{(reading.paidAmount ?? 0).toLocaleString()} (ค้าง ฿{Math.max(0, reading.totalAmount - (reading.paidAmount ?? 0)).toLocaleString()})
-                              </span>
-                            )}
-                            {reading.paymentRemark && (
-                              <span className="text-[10px] text-slate-500 font-medium truncate max-w-[120px]" title={reading.paymentRemark}>
-                                {reading.paymentRemark}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-                            รอบันทึก
-                          </span>
-                        )}
-
-                        {/* View Bill */}
-                        {isRecorded ? (
-                          <button
-                            onClick={() => handleOpenBill(reading, room)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition-colors cursor-pointer"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span>ดูบิล</span>
-                          </button>
-                        ) : (
-                          <Link
-                            to={`/meters?month=${selectedMonth}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs transition-colors"
-                          >
-                            จดมิเตอร์
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Middle Row: Breakdown Details on New Line */}
-                    <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl text-xs">
-                      <div>
-                        <span className="text-slate-500 block">ค่าเช่าห้อง</span>
-                        <span className="font-bold text-slate-800 text-sm">
-                          ฿{room.basePrice.toLocaleString('th-TH')}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">⚡ ค่าไฟฟ้า</span>
-                        {isRecorded ? (
-                          <div>
-                            <span className="font-bold text-amber-700 block">
-                              {reading.electricityUnits} หน่วย
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              (฿{reading.electricityCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 italic">ยังไม่จด</span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">💧 ค่าน้ำประปา</span>
-                        {isRecorded ? (
-                          <div>
-                            <span className="font-bold text-sky-700 block">
-                              {reading.waterUnits} หน่วย
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              (฿{reading.waterCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 italic">ยังไม่จด</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Bottom Row: Total Amount on New Line */}
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-100">
-                      <span className="text-xs font-semibold text-slate-500">
-                        ยอดรวมสุทธิ:
-                      </span>
-                      <div className="text-right">
-                        {isRecorded ? (
-                          <div className="flex items-baseline gap-1.5 justify-end">
-                            <span className="text-base font-black text-indigo-950">
-                              ฿{reading.totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                            </span>
-                            {(reading.commonFee > 0 || reading.trashFee > 0 || reading.otherFees !== 0) && (
-                              <span className="text-[10px] text-slate-400">
-                                {reading.otherFees < 0 ? "(มีส่วนลด)" : "(รวมค่าบริการ)"}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-xs">-</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+        {/* Room Billing Table Card */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+          {/* Table Header Toolbar with Search & Status Filter Pills */}
+          <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-extrabold text-slate-900 whitespace-nowrap">
+                รายการห้องพักประจำรอบบิล ({allItems.length} ห้อง)
+              </h2>
+              <Link
+                to="/rooms"
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-0.5 whitespace-nowrap"
+              >
+                <span>จัดการห้องพัก</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
-            {/* Desktop Table View (>= md screens) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm lg:text-base">
-              <thead className="bg-slate-50 text-slate-700 border-b border-slate-200 font-semibold">
-                <tr>
-                  <th className="py-4 px-5">ห้อง / ผู้เช่า</th>
-                  <th className="py-4 px-5">ค่าเช่าห้อง</th>
-                  <th className="py-4 px-5">ไฟฟ้า (หน่วย/บาท)</th>
-                  <th className="py-4 px-5">น้ำประปา (หน่วย/บาท)</th>
-                  <th className="py-4 px-5 text-right">ยอดรวมสุทธิ</th>
-                  <th className="py-4 px-5 text-center">สถานะ</th>
-                  <th className="py-4 px-5 text-center">ใบเสร็จ / บิล</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {report.items.map(({ room, reading }) => {
-                  const isRecorded = reading !== null;
-                  const isPaid = reading?.status === 'PAID';
-                  const isPartiallyPaid = reading?.status === 'PARTIALLY_PAID';
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Compact Search Input */}
+              <div className="relative w-52 xl:w-60">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={desktopSearch}
+                  onChange={(e) => setDesktopSearch(e.target.value)}
+                  placeholder="ค้นหาห้อง / ผู้เช่า..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all"
+                />
+              </div>
 
+              {/* Status Filter Pills */}
+              <div className="inline-flex items-center gap-1.5">
+                {[
+                  { key: 'ALL' as const, label: `ทั้งหมด ${allItems.length}` },
+                  { key: 'UNPAID' as const, label: `รอชำระ ${unpaidOrPartialCount}` },
+                  { key: 'PAID' as const, label: `ชำระแล้ว ${paidCount}` },
+                  { key: 'UNRECORDED' as const, label: `ยังไม่จด ${unrecordedCount}` },
+                ].map((tab) => {
+                  const active = desktopStatusFilter === tab.key;
                   return (
-                    <tr key={room.id} className="hover:bg-slate-50/60 transition-colors">
-                      {/* Room & Tenant */}
-                      <td className="py-4 px-5">
-                        <div className="font-extrabold text-slate-900 text-lg">
-                          ห้อง {room.roomNumber}
-                        </div>
-                        {room.tenantName && (
-                          <div className="text-xs text-slate-500">
-                            {room.tenantName}
-                          </div>
-                        )}
-                        {((reading?.previousLeftover?.totalLeftoverAmount ?? 0) > 0 || (room.previousLeftover?.totalLeftoverAmount ?? 0) > 0) && (
-                          <div
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold mt-1.5"
-                            title="มียอดค้างชำระจากเดือนก่อนหน้า"
-                          >
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                            <span>ค้างเดือนก่อน: ฿{(reading?.previousLeftover?.totalLeftoverAmount || room.previousLeftover?.totalLeftoverAmount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Base Room Rent */}
-                      <td className="py-4 px-5 font-semibold text-slate-800">
-                        ฿{room.basePrice.toLocaleString('th-TH')}
-                      </td>
-
-                      {/* Electricity */}
-                      <td className="py-4 px-5">
-                        {isRecorded ? (
-                          <div>
-                            <span className="font-bold text-amber-700">
-                              {reading.electricityUnits} หน่วย
-                            </span>
-                            <span className="text-sm text-slate-500 block">
-                              (฿{reading.electricityCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-base italic">ยังไม่จดมิเตอร์</span>
-                        )}
-                      </td>
-
-                      {/* Water */}
-                      <td className="py-4 px-5">
-                        {isRecorded ? (
-                          <div>
-                            <span className="font-bold text-sky-700">
-                              {reading.waterUnits} หน่วย
-                            </span>
-                            <span className="text-sm text-slate-500 block">
-                              (฿{reading.waterCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-base italic">ยังไม่จดมิเตอร์</span>
-                        )}
-                      </td>
-
-                      {/* Total Amount */}
-                      <td className="py-4 px-5 text-right font-black text-slate-900 text-xl">
-                        {isRecorded ? (
-                          <div>
-                            <div>฿{reading.totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</div>
-                            {(reading.commonFee > 0 || reading.trashFee > 0 || reading.otherFees !== 0) && (
-                              <div className="text-xs text-slate-400 font-normal">
-                                {reading.otherFees < 0 ? "มีส่วนลด / ค่าบริการ" : "รวมค่าบริการเพิ่มเติม"}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-base font-normal">-</span>
-                        )}
-                      </td>
-
-                      {/* Payment Status Toggle */}
-                      <td className="py-4 px-5 text-center">
-                        {isRecorded ? (
-                          <div className="flex flex-col items-center gap-1">
-                            <button
-                              onClick={() => handleToggleStatus(reading.id, reading.status)}
-                              disabled={updatingReadingId === reading.id}
-                              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-base font-bold transition-all cursor-pointer border ${
-                                updatingReadingId === reading.id
-                                  ? 'bg-slate-100 text-slate-700 border-slate-300 shadow-xs cursor-wait'
-                                  : isPaid
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
-                                  : isPartiallyPaid
-                                  ? 'bg-sky-100 text-sky-800 border-sky-300 hover:bg-sky-200'
-                                  : 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
-                              }`}
-                              title="คลิกเพื่อสลับสถานะ หรือคลิกดูบิลเพื่อระบุยอดชำระ/ธนาคาร"
-                            >
-                              {updatingReadingId === reading.id ? (
-                                <span className="inline-flex items-center justify-center px-4 tracking-widest text-indigo-600 font-black text-xl leading-none">
-                                  <span className="animate-bounce inline-block" style={{ animationDelay: '0ms' }}>.</span>
-                                  <span className="animate-bounce inline-block" style={{ animationDelay: '150ms' }}>.</span>
-                                  <span className="animate-bounce inline-block" style={{ animationDelay: '300ms' }}>.</span>
-                                </span>
-                              ) : isPaid ? (
-                                <>
-                                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                                  <span>ชำระแล้ว</span>
-                                </>
-                              ) : isPartiallyPaid ? (
-                                <>
-                                  <Banknote className="w-5 h-5 text-sky-600" />
-                                  <span>จ่ายบางส่วน</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Clock className="w-5 h-5 text-amber-600" />
-                                  <span>รอชำระ</span>
-                                </>
-                              )}
-                            </button>
-
-                            {isPartiallyPaid && (
-                              <span className="text-xs font-semibold text-sky-900">
-                                จ่าย ฿{(reading.paidAmount ?? 0).toLocaleString()} (ค้าง ฿{Math.max(0, reading.totalAmount - (reading.paidAmount ?? 0)).toLocaleString()})
-                              </span>
-                            )}
-
-                            {reading.paymentRemark && (
-                              <span className="text-xs text-slate-500 font-medium truncate max-w-[160px]" title={reading.paymentRemark}>
-                                {reading.paymentRemark}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-sm text-slate-400">รอบันทึก</span>
-                        )}
-                      </td>
-
-                      {/* View Bill Action */}
-                      <td className="py-4 px-5 text-center">
-                        {isRecorded ? (
-                          <button
-                            onClick={() => handleOpenBill(reading, room)}
-                            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-indigo-700 font-bold text-base transition-colors cursor-pointer"
-                          >
-                            <Printer className="w-4 h-4" />
-                            <span>ดูบิล</span>
-                          </button>
-                        ) : (
-                          <Link
-                            to={`/meters?month=${selectedMonth}`}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-base transition-colors"
-                          >
-                            จดมิเตอร์
-                          </Link>
-                        )}
-                      </td>
-                    </tr>
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setDesktopStatusFilter(tab.key)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border ${
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            </div>
           </div>
-        </>
-        ) : (
-          <div className="text-center py-12 text-slate-500">
-            <p className="text-lg">ยังไม่มีห้องพักในหอพักนี้</p>
-            <Link
-              to="/rooms"
-              className="mt-3 inline-block font-bold text-indigo-600 hover:text-indigo-800 text-base"
-            >
-              + เพิ่มห้องพักแรกของคุณ
-            </Link>
-          </div>
-        )}
-      </div>
+
+          {desktopFilteredItems.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50/90 text-slate-600 border-b border-slate-200/80 text-xs uppercase tracking-wide font-bold">
+                  <tr>
+                    <th className="py-3.5 px-5">ห้อง / ผู้เช่า</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">ค่าเช่าห้อง</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">ไฟฟ้า</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">น้ำประปา</th>
+                    <th className="py-3.5 px-4 text-right whitespace-nowrap">ยอดรวมสุทธิ</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">สถานะ</th>
+                    <th className="py-3.5 px-5 text-right whitespace-nowrap">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {desktopFilteredItems.map(({ room, reading }) => {
+                    const isRecorded = reading !== null;
+                    const isPaid = reading?.status === 'PAID';
+                    const isPartiallyPaid = reading?.status === 'PARTIALLY_PAID';
+                    const leftoverAmt =
+                      reading?.previousLeftover?.totalLeftoverAmount ||
+                      room.previousLeftover?.totalLeftoverAmount ||
+                      0;
+
+                    return (
+                      <tr key={room.id} className="hover:bg-slate-50/70 transition-colors">
+                        {/* Room Badge & Tenant */}
+                        <td className="py-3.5 px-5">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className={`w-9 h-9 rounded-xl font-extrabold text-sm flex items-center justify-center shrink-0 ${
+                                isRecorded
+                                  ? 'bg-indigo-600 text-white shadow-2xs'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {room.roomNumber}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 text-[15px] leading-tight truncate">
+                                {room.tenantName || `ห้อง ${room.roomNumber}`}
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                <span>ห้อง {room.roomNumber}</span>
+                                {room.floor ? <span>• ชั้น {room.floor}</span> : null}
+                                {leftoverAmt > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold"
+                                    title="มียอดค้างชำระจากเดือนก่อนหน้า"
+                                  >
+                                    <AlertTriangle className="w-3 h-3 text-amber-700 shrink-0" />
+                                    ค้างเดือนก่อน ฿{leftoverAmt.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Base Room Rent */}
+                        <td className="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap tabular-nums">
+                          ฿{room.basePrice.toLocaleString('th-TH')}
+                        </td>
+
+                        {/* Electricity */}
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          {isRecorded ? (
+                            <div>
+                              <span className="font-bold text-amber-700">
+                                {reading.electricityUnits} หน่วย
+                              </span>
+                              <span className="text-xs text-slate-500 block">
+                                (฿{reading.electricityCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic text-xs">ยังไม่จดมิเตอร์</span>
+                          )}
+                        </td>
+
+                        {/* Water */}
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          {isRecorded ? (
+                            <div>
+                              <span className="font-bold text-sky-700">
+                                {reading.waterUnits} หน่วย
+                              </span>
+                              <span className="text-xs text-slate-500 block">
+                                (฿{reading.waterCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic text-xs">ยังไม่จดมิเตอร์</span>
+                          )}
+                        </td>
+
+                        {/* Total Amount */}
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap tabular-nums">
+                          {isRecorded ? (
+                            <div>
+                              <div className="font-black text-slate-900 text-base">
+                                ฿{reading.totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                              </div>
+                              {(reading.commonFee > 0 || reading.trashFee > 0 || reading.otherFees !== 0) && (
+                                <div className="text-[11px] text-slate-400">
+                                  {reading.otherFees < 0 ? 'มีส่วนลด / ค่าบริการ' : 'รวมค่าบริการ'}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+
+                        {/* Payment Status Toggle */}
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          {isRecorded ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(reading.id, reading.status)}
+                                disabled={updatingReadingId === reading.id}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                                  updatingReadingId === reading.id
+                                    ? 'bg-slate-100 text-slate-700 border-slate-300 cursor-wait'
+                                    : isPaid
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                    : isPartiallyPaid
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                }`}
+                                title="คลิกเพื่อสลับสถานะ หรือคลิกดูบิลเพื่อระบุยอดชำระ/ธนาคาร"
+                              >
+                                {updatingReadingId === reading.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                                ) : isPaid ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>ชำระแล้ว</span>
+                                  </>
+                                ) : isPartiallyPaid ? (
+                                  <>
+                                    <Banknote className="w-3.5 h-3.5 text-sky-600" />
+                                    <span>จ่ายบางส่วน</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Clock className="w-3.5 h-3.5 text-amber-600" />
+                                    <span>รอชำระ</span>
+                                  </>
+                                )}
+                              </button>
+
+                              {isPartiallyPaid && (
+                                <span className="text-[11px] font-semibold text-sky-800">
+                                  จ่าย ฿{(reading.paidAmount ?? 0).toLocaleString()} (ค้าง ฿{Math.max(0, reading.totalAmount - (reading.paidAmount ?? 0)).toLocaleString()})
+                                </span>
+                              )}
+
+                              {reading.paymentRemark && (
+                                <span className="text-[11px] text-slate-500 truncate max-w-37.5" title={reading.paymentRemark}>
+                                  {reading.paymentRemark}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">
+                              รอบันทึก
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Action */}
+                        <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                          {isRecorded ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenBill(reading, room)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 font-bold text-xs shadow-2xs transition-colors cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>ดูบิล</span>
+                            </button>
+                          ) : (
+                            <Link
+                              to={`/meters?month=${selectedMonth}`}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition-colors"
+                            >
+                              <Zap className="w-3.5 h-3.5" />
+                              <span>จดมิเตอร์</span>
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-center py-12 text-slate-500">
+              <p className="text-base font-semibold">
+                {allItems.length === 0
+                  ? 'ยังไม่มีห้องพักในหอพักนี้'
+                  : 'ไม่พบห้องพักที่ตรงกับเงื่อนไขการค้นหา'}
+              </p>
+              {allItems.length === 0 && (
+                <Link
+                  to="/rooms"
+                  className="mt-3 inline-block font-bold text-indigo-600 hover:text-indigo-800 text-sm"
+                >
+                  + เพิ่มห้องพักแรกของคุณ
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Bill Print Modal */}

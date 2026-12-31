@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useApartment } from '../contexts/ApartmentContext.js';
 import api from '../services/api.js';
-import type { Apartment } from '../types/index.js';
+import type { Apartment } from '../types';
 import { Modal } from '../components/Modal.js';
 import { Input } from '../components/Input.js';
 import { CreateApartmentModal } from '../components/CreateApartmentModal.js';
@@ -374,7 +374,7 @@ export const ApartmentListPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenCoOwners(apt)}
-                    className="flex-1 min-h-[42px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 text-[13px] font-bold whitespace-nowrap cursor-pointer"
+                    className="flex-1 min-h-10.5 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 text-[13px] font-bold whitespace-nowrap cursor-pointer"
                   >
                     <Users className="w-4 h-4 text-indigo-600 shrink-0" />
                     <span>เจ้าของร่วม ({apt.ownersCount || 1})</span>
@@ -382,7 +382,7 @@ export const ApartmentListPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(apt)}
-                    className="flex-1 min-h-[42px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-indigo-50 active:bg-indigo-100 text-indigo-700 text-[13px] font-bold border border-indigo-200/80 whitespace-nowrap cursor-pointer"
+                    className="flex-1 min-h-10.5 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-indigo-50 active:bg-indigo-100 text-indigo-700 text-[13px] font-bold border border-indigo-200/80 whitespace-nowrap cursor-pointer"
                   >
                     <Edit2 className="w-4 h-4 shrink-0" />
                     <span>แก้ไขข้อมูล</span>
@@ -390,7 +390,7 @@ export const ApartmentListPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleDeleteApartment(apt)}
-                    className="min-h-[42px] w-11 flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 active:bg-rose-50 shrink-0 cursor-pointer"
+                    className="min-h-10.5 w-11 flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 active:bg-rose-50 shrink-0 cursor-pointer"
                     aria-label={`ลบหอพัก ${apt.name}`}
                   >
                     <Trash2 className="w-4.5 h-4.5" />
@@ -402,189 +402,208 @@ export const ApartmentListPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ==================== DESKTOP VIEW (>= md) — Preserved Unchanged ==================== */}
-      <div className="hidden md:block space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            จัดการหอพักและอพาร์ตเมนต์
-          </h1>
-          <p className="text-base sm:text-lg text-slate-500 mt-1">
-            คุณสามารถเป็นเจ้าของได้หลายหอพัก และมีเจ้าของร่วมช่วยดูแลได้
-          </p>
+      {/* ==================== DESKTOP VIEW (>= md) ==================== */}
+      <div className="hidden md:block space-y-5">
+        {/* Clean Top Header Row */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl xl:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+                ตั้งค่าหอพักและอพาร์ตเมนต์
+              </h1>
+              <span className="bg-indigo-100 text-indigo-700 px-3 py-0.5 rounded-full text-sm font-bold">
+                {apartments.length} หอพัก
+              </span>
+            </div>
+            <p className="text-sm text-slate-500 mt-1">
+              กำหนดอัตราค่าน้ำ-ค่าไฟ พร้อมเพย์ หมายเหตุบนสลิป และจัดการเจ้าของร่วมของแต่ละโครงการ
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm shadow-indigo-200/80 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>เพิ่มหอพักใหม่</span>
+          </button>
         </div>
 
-        <button
-          onClick={() => setIsCreateModalOpen(true)}
-          className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3.5 rounded-2xl shadow-lg shadow-indigo-100 text-base sm:text-lg transition-all self-stretch sm:self-auto"
-        >
-          <Plus className="w-5 h-5" />
-          <span>เพิ่มหอพักใหม่</span>
-        </button>
-      </div>
+        {/* Balanced 2-Column Apartment Cards Grid (1-col below xl to prevent cramped buttons) */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          {apartments.map((apt) => {
+            const isSelected = selectedApartment?.id === apt.id;
 
-      {/* Apartment Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {apartments.map((apt) => {
-          const isSelected = selectedApartment?.id === apt.id;
-
-          return (
-            <div
-              key={apt.id}
-              className={`rounded-3xl p-5 sm:p-6 transition-all border flex flex-col justify-between ${
-                isSelected
-                  ? 'bg-white border-indigo-400 shadow-xl shadow-indigo-50/50 ring-2 ring-indigo-500/20'
-                  : 'bg-white border-slate-200/80 hover:border-indigo-200 shadow-sm'
-              }`}
-            >
-              <div>
-                {/* Title & Nickname & Badge */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                      <Building2 className="w-8 h-8" />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-xl sm:text-2xl font-black text-slate-900">
-                          {apt.name}
-                        </h3>
-                        {apt.nickname && (
-                          <span className="bg-indigo-100 text-indigo-700 px-3 py-0.5 rounded-full text-base font-bold">
-                            {apt.nickname}
-                          </span>
-                        )}
+            return (
+              <div
+                key={apt.id}
+                className={`rounded-2xl p-6 transition-all border-2 bg-white flex flex-col justify-between ${
+                  isSelected
+                    ? 'border-indigo-500 shadow-md shadow-indigo-100/60'
+                    : 'border-slate-200/90 hover:border-indigo-200 shadow-xs'
+                }`}
+              >
+                <div>
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-3 mb-5">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-200'
+                            : 'bg-indigo-50 text-indigo-600'
+                        }`}
+                      >
+                        <Building2 className="w-6 h-6" />
                       </div>
-                      <p className="text-sm sm:text-base text-slate-500 mt-0.5">
-                        {apt.address || 'ไม่ได้ระบุที่อยู่'}
-                      </p>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-xl font-black text-slate-900 leading-tight truncate">
+                            {apt.name}
+                          </h2>
+                          {apt.nickname && (
+                            <span className="bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0">
+                              {apt.nickname}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm text-slate-500 mt-0.5 truncate">
+                          {apt.address || 'ไม่ได้ระบุที่อยู่'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isSelected ? (
+                      <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-3 py-1 rounded-full shrink-0 whitespace-nowrap">
+                        <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>หอพักปัจจุบัน</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedApartment(apt)}
+                        className="text-xs font-bold text-indigo-700 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 px-3 py-1.5 rounded-full transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        สลับมาหอนี้
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Clean Non-Wrapping 3-Column Rate & Occupancy Tiles */}
+                  <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div className="p-3.5 rounded-xl bg-amber-50/75 border border-amber-200/90">
+                      <span className="text-xs font-bold text-amber-900 flex items-center gap-1 mb-1 whitespace-nowrap">
+                        <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" /> ค่าไฟฟ้า
+                      </span>
+                      <strong className="text-xl font-black text-amber-900 tabular-nums leading-tight block">
+                        {apt.defaultElectricityRate}
+                      </strong>
+                      <span className="text-xs text-amber-800/90 font-medium whitespace-nowrap">
+                        บาท / หน่วย
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-sky-50/75 border border-sky-200/90">
+                      <span className="text-xs font-bold text-sky-900 flex items-center gap-1 mb-1 whitespace-nowrap">
+                        <Droplets className="w-3.5 h-3.5 text-sky-600 shrink-0" /> ค่าน้ำประปา
+                      </span>
+                      <strong className="text-xl font-black text-sky-900 tabular-nums leading-tight block">
+                        {apt.waterBillingType === 'FLAT_RATE'
+                          ? apt.flatWaterRate
+                          : apt.defaultWaterRate}
+                      </strong>
+                      <span className="text-xs text-sky-800/90 font-medium whitespace-nowrap">
+                        {apt.waterBillingType === 'FLAT_RATE' ? 'บาท / เดือน (เหมา)' : 'บาท / หน่วย'}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-indigo-50/75 border border-indigo-200/90">
+                      <span className="text-xs font-bold text-indigo-900 flex items-center gap-1 mb-1 whitespace-nowrap">
+                        <DollarSign className="w-3.5 h-3.5 text-indigo-600 shrink-0" /> ห้องพัก
+                      </span>
+                      <strong className="text-xl font-black text-indigo-900 tabular-nums leading-tight block">
+                        {apt.occupiedRooms || 0}/{apt.totalRooms || 0}
+                      </strong>
+                      <span className="text-xs text-indigo-800/90 font-medium whitespace-nowrap">
+                        มีผู้เช่าแล้ว
+                      </span>
                     </div>
                   </div>
 
-                  {isSelected ? (
-                    <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-sm font-bold px-3 py-1 rounded-full shrink-0 self-start sm:self-auto">
-                      <CheckCircle className="w-4 h-4 text-emerald-600" /> หอพักปัจจุบัน
-                    </span>
-                  ) : (
+                  {/* Additional Fees & PromptPay Chips */}
+                  {(apt.commonFee || apt.trashFee || apt.defaultOtherFee || apt.promptPayNumber) && (
+                    <div className="flex flex-wrap items-center gap-2 mb-4">
+                      {apt.commonFee ? (
+                        <span className="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+                          ส่วนกลาง ฿{apt.commonFee}/ด.
+                        </span>
+                      ) : null}
+                      {apt.trashFee ? (
+                        <span className="text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                          ค่าขยะ ฿{apt.trashFee}/ด.
+                        </span>
+                      ) : null}
+                      {apt.defaultOtherFee ? (
+                        <span className="text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200 px-2.5 py-1 rounded-lg">
+                          {apt.defaultOtherFeeNote || 'ค่าอื่นๆ'} ฿{apt.defaultOtherFee}/ด.
+                        </span>
+                      ) : null}
+                      {apt.promptPayNumber && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg">
+                          <QrCode className="w-3.5 h-3.5" />
+                          พร้อมเพย์: {formatPromptPayDisplay(apt.promptPayNumber)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Initial Meter Baseline Strip */}
+                  <div className="mb-4 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs text-slate-600">
+                    <span className="font-semibold text-slate-700">มิเตอร์ตั้งต้นสำหรับห้องใหม่:</span>
+                    <div className="flex items-center gap-3 font-bold tabular-nums">
+                      <span className="text-amber-700">⚡ ไฟ {apt.defaultInitialElectricity ?? 0}</span>
+                      <span className="text-slate-300">|</span>
+                      <span className="text-sky-700">💧 น้ำ {apt.defaultInitialWater ?? 0}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Non-Wrapping Balanced Bottom Actions */}
+                <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCoOwners(apt)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Users className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>เจ้าของร่วม ({apt.ownersCount || 1} คน)</span>
+                  </button>
+
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
-                      onClick={() => setSelectedApartment(apt)}
-                      className="text-sm font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1 rounded-full transition-colors shrink-0 self-start sm:self-auto"
+                      type="button"
+                      onClick={() => handleOpenEdit(apt)}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      สลับมาหอนี้
+                      <Edit2 className="w-4 h-4 shrink-0" />
+                      <span>แก้ไขราคา/ข้อมูล</span>
                     </button>
-                  )}
-                </div>
-
-                {/* Rates & Stats Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 my-5">
-                  {/* Electricity Rate */}
-                  <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200">
-                    <span className="text-sm font-semibold text-amber-900 flex items-center gap-1 mb-1">
-                      <Zap className="w-4 h-4 text-amber-600" /> ค่าไฟฟ้า
-                    </span>
-                    <strong className="text-xl sm:text-2xl font-black text-amber-800">
-                      {apt.defaultElectricityRate}
-                    </strong>
-                    <span className="text-xs text-amber-900 block font-medium">บาท / หน่วย</span>
-                  </div>
-
-                  {/* Water Rate */}
-                  <div className="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200">
-                    <span className="text-sm font-semibold text-sky-900 flex items-center gap-1 mb-1">
-                      <Droplets className="w-4 h-4 text-sky-600" /> ค่าน้ำประปา
-                    </span>
-                    <strong className="text-xl sm:text-2xl font-black text-sky-800">
-                      {apt.waterBillingType === 'FLAT_RATE'
-                        ? apt.flatWaterRate
-                        : apt.defaultWaterRate}
-                    </strong>
-                    <span className="text-xs text-sky-900 block font-medium">
-                      {apt.waterBillingType === 'FLAT_RATE' ? 'บาท / เดือน (เหมา)' : 'บาท / หน่วย'}
-                    </span>
-                  </div>
-
-                  {/* Total Rooms */}
-                  <div className="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 col-span-2 sm:col-span-1">
-                    <span className="text-sm font-semibold text-indigo-900 flex items-center gap-1 mb-1">
-                      <DollarSign className="w-4 h-4 text-indigo-600" /> ห้องพัก
-                    </span>
-                    <strong className="text-xl sm:text-2xl font-black text-indigo-800">
-                      {apt.totalRooms || 0}
-                    </strong>
-                    <span className="text-xs text-indigo-900 block font-medium">
-                      (มีผู้เช่า {apt.occupiedRooms || 0} ห้อง)
-                    </span>
-                  </div>
-                </div>
-
-                {/* Additional Fees and PromptPay Info Badges */}
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {apt.commonFee ? (
-                    <span className="text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 px-3 py-1 rounded-lg">
-                      ส่วนกลาง: ฿{apt.commonFee}/ด.
-                    </span>
-                  ) : null}
-                  {apt.trashFee ? (
-                    <span className="text-xs sm:text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-lg">
-                      ค่าขยะ: ฿{apt.trashFee}/ด.
-                    </span>
-                  ) : null}
-                  {apt.defaultOtherFee ? (
-                    <span className="text-xs sm:text-sm font-medium bg-purple-50 text-purple-800 border border-purple-200 px-3 py-1 rounded-lg">
-                      {apt.defaultOtherFeeNote || 'ค่าอื่นๆ'}: ฿{apt.defaultOtherFee}/ด.
-                    </span>
-                  ) : null}
-                  {apt.promptPayNumber && (
-                    <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1 rounded-lg">
-                      <QrCode className="w-3.5 h-3.5" />
-                      พร้อมเพย์: {formatPromptPayDisplay(apt.promptPayNumber)}
-                    </span>
-                  )}
-                </div>
-
-                {/* Initial meter baseline info */}
-                <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-slate-600">
-                  <span className="font-medium text-slate-700">มิเตอร์เริ่มต้นตั้งต้น:</span>
-                  <div className="flex items-center gap-3 font-bold text-slate-800">
-                    <span className="text-amber-700">⚡ ไฟ {apt.defaultInitialElectricity ?? 0}</span>
-                    <span className="text-slate-300">|</span>
-                    <span className="text-sky-700">💧 น้ำ {apt.defaultInitialWater ?? 0}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteApartment(apt)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
+                      title="ลบหอพัก"
+                      aria-label={`ลบหอพัก ${apt.name}`}
+                    >
+                      <Trash2 className="w-4.5 h-4.5" />
+                    </button>
                   </div>
                 </div>
               </div>
-
-              {/* Bottom Actions */}
-              <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <button
-                  onClick={() => handleOpenCoOwners(apt)}
-                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-base font-semibold transition-colors"
-                >
-                  <Users className="w-4 h-4 text-indigo-600" />
-                  <span>เจ้าของร่วม ({apt.ownersCount || 1} คน)</span>
-                </button>
-
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <button
-                    onClick={() => handleOpenEdit(apt)}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-base font-bold transition-colors"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                    <span>แก้ไขราคา/ข้อมูล</span>
-                  </button>
-                  <button
-                    onClick={() => handleDeleteApartment(apt)}
-                    className="p-2.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
-                    title="ลบหอพัก"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Create Apartment Modal */}
@@ -769,7 +788,7 @@ export const ApartmentListPage: React.FC = () => {
             </div>
 
             <div className="pt-2 border-t border-indigo-100">
-              <label className="block text-base font-semibold text-slate-800 mb-1.5 flex items-center gap-1.5">
+              <label className="block text-base font-semibold text-slate-800 mb-1.5 items-center gap-1.5">
                 <FileText className="w-4 h-4 text-indigo-600" />
                 <span>เทมเพลตหมายเหตุบนสลิปของหอพัก (Remark Template)</span>
               </label>
